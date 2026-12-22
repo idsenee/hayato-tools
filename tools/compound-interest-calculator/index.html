@@ -1,0 +1,206 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>複利・積立計算ツール｜ブラウザ完結・外部送信なし</title>
+<meta name="description" content="複利と積立の計算をブラウザ内だけで実行。入力データは外部送信されない。">
+<meta property="og:title" content="複利・積立計算ツール｜ブラウザ完結・外部送信なし">
+<meta property="og:type" content="website">
+<meta property="og:description" content="複利と積立の計算をブラウザ内だけで実行。入力データは外部送信されない。">
+<meta property="og:url" content="https://idsenee.github.io/hayato-tools/tools/compound-interest-calculator/">
+<link rel="stylesheet" href="../../assets/common.css">
+<script type="application/ld+json">
+{"@context":"https://schema.org","@type":"WebApplication","name":"複利・積立計算ツール","applicationCategory":"BusinessApplication","operatingSystem":"Any","offers":{"@type":"Offer","price":0,"priceCurrency":"JPY"}}
+</script>
+<style>
+.fields,.totals {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin:16px 0}
+label {font-weight:600}
+input {display:block;width:100%;margin-top:4px;padding:9px 12px;border:1px solid var(--line);border-radius:9px;background:var(--bg);color:inherit;font:inherit}
+#error {color:var(--error);margin:8px 0}
+[hidden] {display:none}
+.totals {background:var(--wash);padding:16px;border-radius:12px}
+.totals div:first-child {grid-column:1/-1}
+strong {display:block;font-size:1.1rem}
+#future {font-size:clamp(1.45rem,5vw,2rem);color:var(--accent)}
+#results {font-variant-numeric:tabular-nums;--interest:#159381}
+@media(prefers-color-scheme:dark){#results {--interest:#54d8b8}}
+.key::before {content:"";display:inline-block;background:var(--accent);width:12px;height:12px;border-radius:3px;margin-right:6px}
+.key + .key::before {background:var(--interest);margin-left:18px}
+canvas {display:block;width:100%;height:210px;margin:12px 0}
+.scroll {overflow:auto;max-height:360px;margin:14px 0}
+table {border-spacing:0;width:100%;white-space:nowrap;text-align:right;font-size:.9rem}
+th,td {padding:7px;border-bottom:1px solid var(--line)}
+thead th {position:sticky;top:0;background:var(--wash)}
+@media(max-width:520px){.fields,.totals {grid-template-columns:1fr}.primary {width:100%}}
+</style>
+</head>
+<body>
+<header><a href="../../">1日1ツール工房</a></header>
+<main>
+<h1>複利・積立計算</h1>
+<p>入力データは外部送信されません。処理はすべてあなたのブラウザ内で行われます。</p>
+<form class="card" novalidate>
+<h2>積立の条件</h2>
+<div class="fields">
+<label>元本（円）<input type="number" required min="0" max="999999999999" value="1000000" inputmode="numeric"></label>
+<label>年利（%）<input type="number" required min="0" max="100" step="any" value="3" inputmode="decimal"></label>
+<label>期間（年）<input type="number" required min="1" max="100" value="20" inputmode="numeric"></label>
+<label>毎月の積立額（円）<input type="number" required min="0" max="999999999999" value="30000" inputmode="numeric"></label>
+</div>
+<small>年利を12で割った月利で毎月複利計算し、各月末に積み立てます。税金・手数料は含みません。</small>
+<p id="error" role="alert"></p>
+<button class="primary" disabled>計算する</button>
+</form>
+<section class="card" id="results" hidden>
+<h2>計算結果</h2>
+<div class="totals" aria-live="polite">
+<div><span id="term"></span>年後の将来額<strong id="future"></strong></div>
+<div>元本と積立の合計<strong id="paid"></strong></div>
+<div>利息総額<strong id="gain"></strong></div>
+</div>
+<h2>年次推移</h2>
+<span class="key">元本＋積立</span><span class="key">累計利息</span>
+<canvas aria-label="各年末の残高の内訳。詳細は下の表を参照" role="img"></canvas>
+<div class="scroll" tabindex="0" role="region" aria-label="年次推移表（円）">
+<table>
+<thead><tr><th>経過年</th><th>元本＋積立（円）</th><th>累計利息（円）</th><th>残高（円）</th></tr></thead>
+<tbody></tbody>
+</table>
+</div>
+<button id="csv" disabled>CSVダウンロード</button>
+</section>
+<p>このツールは計算補助用です。投資判断を確定するものではなく、将来の利益を保証しません。</p>
+<h2>使い方</h2>
+<ol>
+<li>最初に預ける元本と想定年利を入力します。</li>
+<li>期間と毎月の積立額を設定し、「計算する」を押します。</li>
+<li>将来額と年ごとの内訳を確認し、必要に応じてCSVを保存します。</li>
+</ol>
+<h2>よくある質問</h2>
+<dl>
+<dt>積立なしでも計算できますか？</dt><dd>毎月の積立額を0円にしてください。元本を0円にして積立だけでも試算できます。</dd>
+<dt>年利は途中で変わりますか？</dt><dd>全期間で一定です。別の年利を試すには入力を変更して再計算してください。</dd>
+<dt>円未満の端数はどうなりますか？</dt><dd>毎月の計算では端数を残し、画面とCSVでは1円単位に四捨五入します。</dd>
+</dl>
+<aside><!-- TODO: 有料版で複数の積立プランの比較機能を追加 -->
+<a href="#">有料版（準備中）</a>　複数の積立プランを比較</aside>
+</main>
+<script>
+'use strict';
+const $ = selector => document.querySelector(selector);
+const inputs = [...document.querySelectorAll('input')];
+const format = new Intl.NumberFormat('ja-JP');
+let rows = [];
+
+function calculate(principal, rate, years, monthly) {
+  const data = [];
+  let interest = 0;
+  for (let month = 1; month <= years * 12; month++) {
+    const before = principal + monthly * (month - 1);
+    interest += (before + interest) * (rate / 1200);
+    const paid = before + monthly;
+    const gain = Math.round(interest);
+    if (!Number.isSafeInteger(paid + gain)) {
+      throw new RangeError('計算可能な金額を超えました。期間や金額、年利を小さくしてください。');
+    }
+    if (month % 12 === 0) data.push([month / 12, paid, gain, paid + gain]);
+  }
+  return data;
+}
+
+function draw() {
+  if (!rows.length) return;
+  const canvas = $('canvas');
+  const w = canvas.clientWidth, h = canvas.clientHeight;
+  const scale = window.devicePixelRatio || 1;
+  canvas.width = w * scale;
+  canvas.height = h * scale;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return;
+  ctx.scale(scale, scale);
+  const style = getComputedStyle(canvas);
+  const max = Math.max(2, rows.at(-1)[3]);
+  const height = h - 34;
+  const label = value => format.format(Math.round(value));
+  ctx.font = '12px system-ui';
+  const left = ctx.measureText(label(max)).width + 10;
+  for (const ratio of [0, .5, 1]) {
+    const y = 10 + height * (1 - ratio);
+    ctx.fillStyle = style.color;
+    ctx.fillText(label(max * ratio), 0, y + 4);
+    ctx.fillStyle = style.getPropertyValue('--line');
+    ctx.fillRect(left, y, w - left, 1);
+  }
+  const step = (w - left) / rows.length;
+  const bar = Math.min(52, step * .78);
+  ctx.textAlign = 'center';
+  rows.forEach(([year, paid, gain, total], i) => {
+    const x = left + step * (i + .5);
+    ctx.fillStyle = style.getPropertyValue('--accent');
+    ctx.fillRect(x - bar/2, 10 + height, bar, -height * paid/max);
+    ctx.fillStyle = style.getPropertyValue('--interest');
+    ctx.fillRect(x - bar/2, 10 + height * (1 - total/max), bar, height * gain/max);
+    if (year === rows.length || (i % Math.ceil(48/step) === 0 && (rows.length-year)*step >= 48)) {
+      ctx.fillStyle = style.color;
+      ctx.fillText(year + '年', Math.min(x, w - 20), h - 4);
+    }
+  });
+}
+
+function validate() {
+  rows = [];
+  $('#results').hidden = true;
+  $('#csv').disabled = true;
+  const messages = ['元本は0〜999999999999円の整数', '年利は0〜100%', '期間は1〜100年の整数', '積立額は0〜999999999999円の整数'];
+  const index = inputs.findIndex(input => !input.validity.valid);
+  $('.primary').disabled = index !== -1;
+  $('#error').textContent = index === -1 ? '' : messages[index] + 'で入力してください。';
+  return index === -1;
+}
+
+function render() {
+  if (!validate()) return;
+  try {
+    rows = calculate(...inputs.map(input => input.valueAsNumber));
+  } catch (error) {
+    $('#error').textContent = error.message;
+    return;
+  }
+  const [years, paid, gain, total] = rows.at(-1);
+  $('#term').textContent = years;
+  $('#future').textContent = format.format(total) + '円';
+  $('#paid').textContent = format.format(paid) + '円';
+  $('#gain').textContent = format.format(gain) + '円';
+  const body = $('tbody');
+  body.replaceChildren();
+  for (const row of rows) {
+    const tr = body.insertRow();
+    for (const value of row) tr.insertCell().textContent = format.format(value);
+  }
+  $('#results').hidden = false;
+  $('#csv').disabled = false;
+  draw();
+}
+
+$('#csv').addEventListener('click', () => {
+  const header = [...document.querySelectorAll('thead th')].map(th => th.textContent);
+  const csv = [header, ...rows].map(row => row.join(',')).join('\r\n');
+  const link = document.createElement('a');
+  link.href = URL.createObjectURL(new Blob(['\uFEFF', csv], {type:'text/csv;charset=utf-8'}));
+  link.download = 'compound-interest.csv';
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+});
+$('form').addEventListener('input', validate);
+$('form').addEventListener('submit', event => {
+  event.preventDefault();
+  render();
+});
+window.addEventListener('resize', draw);
+window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', draw);
+render();
+</script>
+</body>
+</html>

@@ -456,6 +456,58 @@
       "free": true,
       "paidEdition": "planned",
       "updated": "2026-12-22"
+    },
+    {
+      "slug": "barcode-generator",
+      "name": "バーコード生成",
+      "category": "画像",
+      "description": "バーコード生成をブラウザ内だけで実行。入力データは外部送信されない。",
+      "path": "tools/barcode-generator/",
+      "input": ["text/plain"],
+      "output": ["text/plain"],
+      "localOnly": true,
+      "free": true,
+      "paidEdition": "planned",
+      "updated": "2026-12-22"
+    },
+    {
+      "slug": "svg-optimizer",
+      "name": "SVG最適化・プレビュー",
+      "category": "画像",
+      "description": "SVGの最適化とプレビューをブラウザ内だけで実行。入力データは外部送信されない。",
+      "path": "tools/svg-optimizer/",
+      "input": ["text/plain"],
+      "output": ["text/plain"],
+      "localOnly": true,
+      "free": true,
+      "paidEdition": "planned",
+      "updated": "2026-12-22"
+    },
+    {
+      "slug": "compound-interest-calculator",
+      "name": "複利・積立計算",
+      "category": "ビジネス計算",
+      "description": "複利と積立の計算をブラウザ内だけで実行。入力データは外部送信されない。",
+      "path": "tools/compound-interest-calculator/",
+      "input": ["text/plain"],
+      "output": ["text/plain"],
+      "localOnly": true,
+      "free": true,
+      "paidEdition": "planned",
+      "updated": "2026-12-22"
+    },
+    {
+      "slug": "ogp-checker",
+      "name": "OGP・メタタグ生成/確認",
+      "category": "開発",
+      "description": "OGPタグの生成と確認をブラウザ内だけで実行。入力データは外部送信されない。",
+      "path": "tools/ogp-checker/",
+      "input": ["text/plain"],
+      "output": ["text/plain"],
+      "localOnly": true,
+      "free": true,
+      "paidEdition": "planned",
+      "updated": "2026-12-22"
     }
   ]
 }

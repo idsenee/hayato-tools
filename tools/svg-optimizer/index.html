@@ -1,0 +1,214 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src blob:; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<title>SVG最適化・プレビュー｜ブラウザ完結・外部送信なし</title>
+<meta name="description" content="SVGの最適化とプレビューをブラウザ内だけで実行。入力データは外部送信されない。">
+<meta property="og:title" content="SVG最適化・プレビュー｜ブラウザ完結・外部送信なし">
+<meta property="og:type" content="website">
+<meta property="og:description" content="SVGの最適化とプレビューをブラウザ内だけで実行。入力データは外部送信されない。">
+<meta property="og:url" content="https://idsenee.github.io/hayato-tools/tools/svg-optimizer/">
+<link rel="stylesheet" href="../../assets/common.css">
+<script type="application/ld+json">
+{"@context":"https://schema.org","@type":"WebApplication","name":"SVG最適化・プレビュー","applicationCategory":"UtilitiesApplication","operatingSystem":"Any","offers":{"@type":"Offer","price":0,"priceCurrency":"JPY"}}
+</script>
+<style>
+.row {display:flex;align-items:center;flex-wrap:wrap;gap:10px;justify-content:space-between}
+textarea,select {border:1px solid var(--line);border-radius:9px;background:var(--bg);color:inherit;padding:10px}
+textarea {display:block;width:100%;resize:vertical;margin:12px 0;font:14px/1.6 monospace}
+select {font:inherit}
+input {max-width:100%;min-width:0}
+.stage {display:grid;place-items:center;background:repeating-conic-gradient(#edf0f7 0 25%,white 0 50%) 0/24px 24px;border-radius:10px;height:210px;margin:12px 0;color:#53617b}
+img {width:100%;height:210px;object-fit:contain}
+#stats {color:var(--accent);font-weight:bold}
+#notice {display:block;margin-top:10px}
+.error {color:var(--error)}
+</style>
+</head>
+<body>
+<header><a href="../../">1日1ツール工房</a></header>
+<main>
+<h1>SVG最適化・プレビュー</h1>
+<p>入力データは外部送信されません。処理はすべてあなたのブラウザ内で行われます。</p>
+<section class="card" aria-label="SVGの入力と設定">
+<div class="row"><strong><label for="source">元のSVG</label></strong>
+<input id="file" type="file" accept=".svg,image/svg+xml" aria-label="SVGファイルを読み込む"></div>
+<textarea id="source" rows="7" spellcheck="false" autocomplete="off" placeholder="&lt;svg viewBox=&quot;0 0 24 24&quot;&gt;…&lt;/svg&gt;"></textarea>
+<div class="row">
+<label>小数点以下 <select id="digits"><option value="">丸めない</option><option value="0">0桁</option><option value="1">1桁</option><option value="2" selected>2桁</option><option value="3">3桁</option><option value="4">4桁</option></select></label>
+<button class="primary" id="run" disabled>最適化する</button>
+</div>
+<small>コメント、メタデータ、編集用の属性を自動で削除します。</small>
+<output id="notice" role="status"></output>
+</section>
+<section class="card">
+<div class="row"><h2>プレビュー</h2><output id="stats"></output></div>
+<div class="stage"><span id="empty">最適化後の画像がここに表示されます</span><img hidden id="preview" alt="最適化後のSVG"></div>
+<label for="result">最適化したSVG</label>
+<textarea readonly id="result" rows="5" spellcheck="false"></textarea>
+<div class="row"><button id="copy" disabled>コピー</button><button id="save" class="primary" disabled>SVGをダウンロード</button></div>
+</section>
+<h2>使い方</h2>
+<ol>
+<li>SVGコードを貼り付けるか、UTF-8のSVGファイルを選びます。</li>
+<li>小数点以下の桁数を選び、「最適化する」を押します。</li>
+<li>プレビューと削減率を確認し、コピーまたはダウンロードします。</li>
+</ol>
+<h2>よくある質問</h2>
+<dl>
+<dt>元のファイルは上書きされますか？</dt>
+<dd>いいえ。最適化した画像は optimized.svg として保存できます。</dd>
+<dt>見た目が変わる場合は？</dt>
+<dd>「丸めない」を試してください。円弧を含むパスの座標は丸めません。静止画向けのため、スクリプト、外部参照、style要素、アニメーションなどは削除されます。</dd>
+<dt>サイズが増えるのはなぜですか？</dt>
+<dd>SVGの名前空間や区切り文字を補うことがあります。削減率は入力と出力のUTF-8バイト数で比較します。</dd>
+</dl>
+<aside><!-- TODO: 有料版で複数SVGの一括最適化とZIP保存に対応 -->
+<a href="#">有料版（準備中）</a> ・ 複数ファイルの一括最適化</aside>
+</main>
+<script>
+'use strict';
+const svgNS = 'http://www.w3.org/2000/svg';
+const elements = new Set(('svg g defs symbol use title desc path rect circle ellipse line polyline polygon text tspan textPath linearGradient radialGradient stop clipPath mask pattern marker filter feGaussianBlur feOffset feBlend feColorMatrix feMerge feMergeNode feFlood feComposite').split(' '));
+const geometry = new Set('x y x1 y1 x2 y2 cx cy r rx ry fx fy width height viewBox d points transform gradientTransform stroke-width stroke-dasharray stroke-dashoffset'.split(' '));
+
+function roundNumbers(value, digits) {
+  if (digits === '') return value;
+  return value.replace(/[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?/g, (token, index) => {
+    const number = Number(token);
+    if (!Number.isFinite(number)) return token;
+    const rounded = String(Number(number.toFixed(Number(digits))));
+    // A sign or second decimal point can separate adjacent path coordinates.
+    return (index && /[\d.]/.test(value[index-1]) && !rounded.startsWith('-') ? ' ' : '') + rounded;
+  });
+}
+
+function safeAttribute(name, value) {
+  if (name === 'href' || name === 'xlink:href') return /^#[\w.:-]+$/.test(value);
+  if (/^(on|data-|xmlns|version$|baseProfile$|enable-background$|class$|contentScriptType$)/i.test(name)) return false;
+  if (name.includes(':') && name !== 'xml:space' && name !== 'xml:lang') return false;
+  if (name === 'style' && /[@"'\\{}]|\/\*|image-set|expression/i.test(value)) return false;
+  return !/url\s*\(|\\|\/\*|image-set\s*\(/i.test(value.replace(/url\(\s*#[\w.:-]+\s*\)/gi, ''));
+}
+
+function optimize(source, digits) {
+  if (/<!DOCTYPE/i.test(source)) throw Error('DOCTYPE宣言を取り除いてください。');
+  const doc = new DOMParser().parseFromString(source, 'application/xml');
+  const root = doc.documentElement;
+  if (!root || root.localName !== 'svg' || (root.namespaceURI && root.namespaceURI !== svgNS)
+      || doc.getElementsByTagName('parsererror').length) {
+    throw Error('SVGを解析できません。svg要素や閉じタグを確認してください。');
+  }
+  // Build a detached XML tree containing only supported static SVG elements.
+  const clean = document.implementation.createDocument(svgNS, 'svg');
+  function visit(node, target, preserve) {
+    for (const attr of node.attributes) {
+      const {name, value} = attr;
+      if (!safeAttribute(name, value)) continue;
+      const key = name === 'xlink:href' ? 'href' : name;
+      // Arc flags may be adjacent to coordinates without separators.
+      const round = geometry.has(key) && !(key === 'd' && /[Aa]/.test(value));
+      target.setAttributeNS(name.startsWith('xml:') ? attr.namespaceURI : null,
+        key, round ? roundNumbers(value, digits) : value);
+    }
+    preserve ||= ['text','title','desc','tspan','textPath'].includes(node.localName)
+      || node.getAttribute('xml:space') === 'preserve';
+    for (const child of node.childNodes) {
+      if (child.nodeType === 1 && elements.has(child.localName)
+          && (!child.namespaceURI || child.namespaceURI === svgNS)) {
+        const next = clean.createElementNS(svgNS, child.localName);
+        target.appendChild(next);
+        visit(child, next, preserve);
+      } else if ([3,4].includes(child.nodeType) && (preserve || child.data.trim())) {
+        target.appendChild(clean.createTextNode(child.data));
+      }
+    }
+  }
+  visit(root, clean.documentElement, false);
+  return new XMLSerializer().serializeToString(clean.documentElement);
+}
+
+function summary(before, after) {
+  const bytes = new TextEncoder();
+  const a = bytes.encode(before).length, b = bytes.encode(after).length;
+  return a + ' B → ' + b + ' B（削減率 ' + ((a-b)*100/a).toFixed(1) + '%）';
+}
+
+const get = id => document.getElementById(id);
+const source = get('source'), digits = get('digits'), file = get('file');
+const run = get('run'), copy = get('copy'), save = get('save'), result = get('result');
+let url, revision = 0;
+function report(message, error = false) {
+  get('notice').classList.toggle('error', error);
+  get('notice').textContent = message;
+}
+function reset() {
+  revision++;
+  run.disabled = !source.value.trim();
+  copy.disabled = save.disabled = true;
+  result.value = get('stats').textContent = '';
+  get('preview').hidden = true;
+  get('preview').removeAttribute('src');
+  get('empty').hidden = false;
+  if (url) URL.revokeObjectURL(url);
+  url = null;
+  report('');
+}
+source.oninput = () => { file.value = ''; reset(); };
+digits.onchange = reset;
+file.onchange = async () => {
+  const selected = file.files[0];
+  if (!selected) return;
+  source.value = '';
+  reset();
+  const current = revision;
+  try {
+    const text = await selected.text();
+    if (current !== revision) return;
+    source.value = text;
+    reset();
+    if (run.disabled) report('ファイルが空です。', true);
+  } catch {
+    if (current === revision) report('ファイルを読み込めませんでした。', true);
+  }
+};
+run.onclick = () => {
+  reset();
+  if (run.disabled) return;
+  try {
+    const output = optimize(source.value, digits.value);
+    url = URL.createObjectURL(new Blob([output], {type:'image/svg+xml;charset=utf-8'}));
+    const preview = get('preview');
+    preview.onerror = () => { if (url) report('プレビューを表示できませんでした。', true); };
+    preview.src = url;
+    preview.hidden = false;
+    get('empty').hidden = true;
+    result.value = output;
+    get('stats').textContent = summary(source.value, output);
+    copy.disabled = save.disabled = false;
+    report('最適化しました。');
+  } catch (error) {
+    report(error.message || '最適化できませんでした。', true);
+  }
+};
+copy.onclick = async () => {
+  try {
+    await navigator.clipboard.writeText(result.value);
+    report('コピーしました。');
+  } catch {
+    result.select();
+    report('選択したコードを手動でコピーしてください。', true);
+  }
+};
+save.onclick = () => {
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = 'optimized.svg';
+  link.click();
+};
+reset();
+</script>
+</body>
+</html>

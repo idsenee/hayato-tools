@@ -1,0 +1,163 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'self' 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>バーコード生成ツール｜ブラウザ完結・外部送信なし</title>
+<meta name="description" content="バーコード生成をブラウザ内だけで実行。入力データは外部送信されない。">
+<meta property="og:title" content="バーコード生成ツール｜ブラウザ完結・外部送信なし">
+<meta property="og:type" content="website">
+<meta property="og:description" content="バーコード生成をブラウザ内だけで実行。入力データは外部送信されない。">
+<meta property="og:url" content="https://idsenee.github.io/hayato-tools/tools/barcode-generator/">
+<link rel="stylesheet" href="../../assets/common.css">
+<script type="application/ld+json">
+{"@context":"https://schema.org","@type":"WebApplication","name":"バーコード生成","applicationCategory":"UtilitiesApplication","operatingSystem":"Any","offers":{"@type":"Offer","price":0,"priceCurrency":"JPY"}}
+</script>
+<style>
+input,select {display:block;width:100%;padding:9px;font:inherit;color:inherit;background:var(--paper);border:1px solid var(--line);border-radius:8px}
+.row {display:grid;grid-template-columns:repeat(auto-fit,minmax(135px,1fr));gap:12px;margin-top:14px}
+#preview {margin:20px 0 10px;background:var(--wash);padding:18px;text-align:center;border-radius:12px}
+canvas {max-width:100%;height:auto;vertical-align:middle}
+#status {display:block;white-space:pre-wrap}
+.error {color:var(--error)}
+</style>
+</head>
+<body>
+<header><a href="../../">1日1ツール工房</a></header>
+<main>
+<h1>バーコード生成</h1>
+<p>入力データは外部送信されません。処理はすべてあなたのブラウザ内で行われます。</p>
+<section class="card" aria-label="バーコード設定">
+<label>形式<select id="format"><option value="ean">EAN-13 / JAN（標準タイプ）</option><option value="code">CODE128（セットB）</option></select></label>
+<label>値<input id="value" autocomplete="off" spellcheck="false" aria-describedby="hint"></label>
+<small id="hint"></small>
+<div class="row">
+<label>細バー幅（px）<input type="number" id="unit" value="3" min="1" max="6"></label>
+<label>バー高さ（px）<input type="number" id="height" value="120" min="32" max="500"></label>
+</div>
+<div id="preview">
+<canvas hidden id="canvas" aria-label="生成したバーコード"></canvas>
+<output id="status"></output>
+</div>
+<div class="row">
+<button disabled id="png" class="primary">PNGを保存</button>
+<button disabled id="svg">SVGを保存</button>
+</div>
+</section>
+<h2>使い方</h2>
+<ol><li>形式を選び、商品番号や管理コードを入力します。</li><li>細バーの幅と高さを指定し、プレビューで値を確認します。</li><li>PNGまたはSVGを保存し、印刷時は実寸で読み取りを確認します。</li></ol>
+<h2>よくある質問</h2>
+<dl>
+<dt>JANコードの末尾は必要ですか？</dt>
+<dd>12桁ならチェックデジットを計算して追加し、13桁なら末尾を検証します。短縮タイプは対象外です。</dd>
+<dt>CODE128に日本語は使えますか？</dt>
+<dd>半角英数字・記号・スペースに対応します。日本語や全角文字は使えません。チェック文字は自動で組み込みます。</dd>
+<dt>保存した画像を拡大できますか？</dt>
+<dd>拡大にはSVGがおすすめです。読み取りのため左右の白い余白を残してください。</dd>
+</dl>
+<aside><!-- TODO: 有料版でCSVからの一括生成に対応する。 -->
+<a href="#">有料版（準備中）</a> CSVからの一括生成を予定しています。</aside>
+</main>
+<script>
+'use strict';
+const left = '0001101 0011001 0010011 0111101 0100011 0110001 0101111 0111011 0110111 0001011'.split(' ');
+const parity = 'LLLLLL LLGLGG LLGGLG LLGGGL LGLLGG LGGLLG LGGGLL LGLGLG LGLGGL LGGLGL'.split(' ');
+const right = left.map(bits => bits.replace(/[01]/g, bit => bit === '0' ? '1' : '0'));
+function ean13(value) {
+  if (!/^\d{12,13}$/.test(value)) throw Error('半角数字を12桁または13桁入力してください。');
+  const digits = value.slice(0,12);
+  const sum = [...digits].reduce((n,d,i) => n + d * (i%2 ? 3 : 1),0);
+  const check = (10 - sum%10)%10;
+  const label = digits + check;
+  if (value.length === 13 && value !== label) throw Error('末尾のチェックデジットは ' + check + ' です。入力値を確認してください。');
+  let bits = '101';
+  for (let i=1; i<=6; i++) {
+    const d = label[i];
+    bits += parity[label[0]][i-1] === 'L' ? left[d] : [...right[d]].reverse().join('');
+  }
+  bits += '01010';
+  for (const d of label.slice(7)) bits += right[d];
+  return {bits:bits+'101', label, check};
+}
+
+// CODE128の各シンボルを黒・白交互の幅で表す。
+const widths = `212222 222122 222221 121223 121322 131222 122213 122312 132212 221213
+221312 231212 112232 122132 122231 113222 123122 123221 223211 221132
+221231 213212 223112 312131 311222 321122 321221 312212 322112 322211
+212123 212321 232121 111323 131123 131321 112313 132113 132311 211313
+231113 231311 112133 112331 132131 113123 113321 133121 313121 211331
+231131 213113 213311 213131 311123 311321 331121 312113 312311 332111
+314111 221411 431111 111224 111422 121124 121421 141122 141221 112214
+112412 122114 122411 142112 142211 241211 221114 413111 241112 134111
+111242 121142 121241 114212 124112 124211 411212 421112 421211 212141
+214121 412121 111143 111341 131141 114113 114311 411113 411311 113141
+114131 311141 411131 211412 211214 211232 2331112`.split(/\s+/);
+function code128(value) {
+  if (!/^[ -~]{1,80}$/.test(value)) throw Error('半角英数字・記号・スペースを80文字以内で入力してください。');
+  const data = [...value].map(c => c.charCodeAt(0)-32);
+  const check = data.reduce((n,d,i) => n+d*(i+1),104)%103;
+  let bits = '';
+  for (const id of [104,...data,check,106]) {
+    [...widths[id]].forEach((w,i) => bits += (i%2 ? '0' : '1').repeat(Number(w)));
+  }
+  return {bits,label:value,check};
+}
+
+const get = id => document.getElementById(id);
+const field = get('value'), canvas = get('canvas'), message = get('status');
+const png = get('png'), svg = get('svg');
+let markup;
+function render() {
+  const ean = get('format').value === 'ean';
+  field.inputMode = ean ? 'numeric' : 'text';
+  field.placeholder = ean ? '例 490123456789' : '例 ABC-123';
+  get('hint').textContent = ean ? '半角数字12桁で末尾を自動計算、13桁で検証' : '半角英数字・記号・スペース（1〜80文字）';
+  canvas.hidden = png.disabled = svg.disabled = true;
+  message.className = '';
+  message.textContent = '値を入力するとここに表示されます';
+  if (!field.value) return;
+  try {
+    const {bits,label,check} = (ean ? ean13 : code128)(field.value);
+    const u = get('unit').valueAsNumber, h = get('height').valueAsNumber;
+    if (!Number.isInteger(u) || u<1 || u>6 || !Number.isInteger(h) || h<32 || h>500)
+      throw Error('幅は1〜6、高さは32〜500の整数で指定してください。');
+    const w = (bits.length+24)*u;
+    canvas.width = w;
+    canvas.height = h;
+    const ctx = canvas.getContext('2d');
+    ctx.fillStyle = 'white';
+    ctx.fillRect(0,0,w,h);
+    ctx.fillStyle = 'black';
+    let path = '';
+    for (const run of bits.matchAll(/1+/g)) {
+      const x = (12+run.index)*u, width = run[0].length*u;
+      ctx.fillRect(x,0,width,h);
+      path += `M${x} 0h${width}v${h}H${x}Z`;
+    }
+    markup = `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}"><rect width="100%" height="100%" fill="white"/><path d="${path}"/></svg>`;
+    message.textContent = label + '\n' + (ean ? 'チェックデジット ' : 'チェック文字の値 ') + check + ' ／ ' + w + ' × ' + h + ' px';
+    canvas.hidden = png.disabled = svg.disabled = false;
+  } catch (error) {
+    message.className = 'error';
+    message.textContent = error.message;
+  }
+}
+function save(blob,ext) {
+  if (!blob) {
+    message.textContent = '画像を作成できませんでした。サイズを小さくしてください。';
+    return;
+  }
+  const link = document.createElement('a');
+  link.download = 'barcode.' + ext;
+  link.href = URL.createObjectURL(blob);
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href),30000);
+}
+png.onclick = () => canvas.toBlob(blob => save(blob,'png'),'image/png');
+svg.onclick = () => save(new Blob([markup],{type:'image/svg+xml'}),'svg');
+document.addEventListener('input',render);
+render();
+</script>
+</body>
+</html>

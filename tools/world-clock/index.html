@@ -1,0 +1,187 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>世界時計・時差計算｜ブラウザ完結・外部送信なし</title>
+<meta name="description" content="世界時計と時差計算をブラウザ内だけで実行。入力データは外部送信されない。">
+<link rel="canonical" href="https://idsenee.github.io/hayato-tools/tools/world-clock/">
+<meta property="og:title" content="世界時計・時差計算｜ブラウザ完結・外部送信なし">
+<meta property="og:type" content="website">
+<meta property="og:description" content="世界時計と時差計算をブラウザ内だけで実行。入力データは外部送信されない。">
+<meta property="og:url" content="https://idsenee.github.io/hayato-tools/tools/world-clock/">
+<link rel="stylesheet" href="../../assets/common.css">
+<script type="application/ld+json">
+{"@context":"https://schema.org","@type":"WebApplication","name":"世界時計・時差計算","url":"https://idsenee.github.io/hayato-tools/tools/world-clock/","applicationCategory":"UtilitiesApplication","operatingSystem":"Any","offers":{"@type":"Offer","price":0,"priceCurrency":"JPY"}}
+</script>
+<style>
+.grid {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+#clocks {grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+#clocks li {background:var(--paper);border:1px solid var(--line);border-radius:14px;padding:12px}
+#clocks {padding:0;list-style:none;font-weight:bold}
+#clocks strong {display:block;font:600 clamp(1.25rem,3.5vw,1.75rem)/1.5 system-ui;font-variant-numeric:tabular-nums;color:var(--accent)}
+#clocks small {font-weight:400}
+label {display:block;margin:12px 0;font-weight:bold;min-width:0}
+select,input {display:block;width:100%;min-width:0;font:inherit;font-weight:400;padding:9px;border:1px solid var(--line);border-radius:9px;background:var(--paper);color:inherit;margin-top:4px}
+#result {white-space:pre-wrap;background:var(--wash);padding:14px;border-radius:10px;margin-top:14px;user-select:all}
+#result:empty {display:none}
+#message {display:block;color:var(--accent);margin-top:6px}
+@media(max-width:680px) {#clocks {grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:480px) {.grid {grid-template-columns:1fr;gap:8px}.grid label {margin-bottom:0}}
+</style>
+</head>
+<body>
+<header><a href="../../">1日1ツール工房</a></header>
+<main>
+<h1>世界時計・時差計算</h1>
+<p>入力データは外部送信されません。処理はすべてあなたのブラウザ内で行われます。</p>
+<h2>主要都市の現在時刻</h2>
+<ul id="clocks" class="grid"></ul>
+<section class="card">
+  <h2>時差を計算</h2>
+  <div class="grid">
+    <label>変換元<select id="from"></select></label>
+    <label>変換先<select id="to"></select></label>
+  </div>
+  <label>変換元の現地日時<input type="datetime-local" id="when" min="1900-01-01T00:00" max="9999-12-31T23:59" required></label>
+  <div class="grid">
+    <button id="convert" class="primary" disabled>変換する</button>
+    <button id="copy" disabled>結果をコピー</button>
+  </div>
+  <div id="result" aria-live="polite"></div>
+  <span id="message" role="status"></span>
+</section>
+<h2>使い方</h2>
+<ol>
+  <li>変換元と変換先の都市を選びます。</li>
+  <li>変換元の現地日時を入力し、「変換する」を押します。</li>
+  <li>日付と時差を確認し、「結果をコピー」で予定表などに貼り付けます。</li>
+</ol>
+<h2>よくある質問</h2>
+<dl>
+  <dt>現在時刻はどこから取得しますか？</dt>
+  <dd>端末の時計を使い、ブラウザのタイムゾーン情報で各都市の時刻を表示します。</dd>
+  <dt>夏時間に対応していますか？</dt>
+  <dd>指定日の夏時間を反映します。時計が戻って同じ時刻が2回ある場合は両方を表示し、時計が進んで存在しない時刻はお知らせします。</dd>
+  <dt>時差のプラスとマイナスは何を表しますか？</dt>
+  <dd>変換元に比べて変換先が進んでいればプラス、遅れていればマイナスです。</dd>
+</dl>
+<aside>
+  <!-- TODO 有料版で複数都市の勤務時間が重なる会議候補を自動提案する -->
+  <a href="#">有料版（準備中）</a>
+</aside>
+</main>
+<script>
+'use strict';
+const cities = new Map([
+  ['Asia/Tokyo','東京'], ['Asia/Singapore','シンガポール'],
+  ['Asia/Kolkata','ニューデリー'], ['Australia/Sydney','シドニー'],
+  ['Europe/London','ロンドン'], ['Europe/Paris','パリ'],
+  ['America/New_York','ニューヨーク'], ['America/Los_Angeles','ロサンゼルス']
+]);
+const formats = new Map();
+function localTime(ms, zone) {
+  if (!formats.has(zone)) {
+    formats.set(zone, new Intl.DateTimeFormat('en-GB', {
+      timeZone:zone, year:'numeric', month:'2-digit', day:'2-digit',
+      hour:'2-digit', minute:'2-digit', second:'2-digit', hourCycle:'h23'
+    }));
+  }
+  const parts = {};
+  for (const part of formats.get(zone).formatToParts(ms)) parts[part.type] = part.value;
+  const {year,month,day,hour,minute,second} = parts;
+  const wall = Date.UTC(+year, +month-1, +day, +hour, +minute, +second);
+  return {date:year+'/'+month+'/'+day, time:hour+':'+minute, second, offset:(wall-ms)/1000};
+}
+
+function difference(seconds) {
+  const n = Math.abs(seconds);
+  return (seconds < 0 ? '−' : seconds > 0 ? '+' : '') +
+    Math.floor(n/3600)+'時間' + (n%3600 >= 60 ? Math.floor(n%3600/60)+'分' : '') +
+    (n%60 ? n%60+'秒' : '');
+}
+
+function convertTime(value, source, target) {
+  const wall = Date.parse(value+':00Z');
+  if (!Number.isFinite(wall) || wall < Date.UTC(1900,0,1) ||
+      new Date(wall).toISOString().slice(0,16) !== value) {
+    throw new Error('1900年から9999年までの正しい日時を分単位で入力してください。');
+  }
+  // 切り替え前後の時差を試し、現地日時に戻せる候補だけを残す。
+  const offsets = new Set([-1,0,1].map(day => localTime(wall+day*86400000,source).offset));
+  const results = [];
+  for (const offset of offsets) {
+    const ms = wall-offset*1000;
+    const a = localTime(ms,source);
+    if (a.offset !== offset) continue;
+    const b = localTime(ms,target);
+    results.push(cities.get(source)+' '+a.date+' '+a.time+'（UTC'+difference(offset)+'）\n→ '+
+      cities.get(target)+' '+b.date+' '+b.time+(b.second==='00'?'':':'+b.second)+
+      '（時差 '+difference(b.offset-offset)+'）');
+  }
+  if (!results.length) throw new Error('時計の切り替えにより存在しない現地時刻です。別の時刻を選んでください。');
+  return results.join('\n\n');
+}
+
+const byId = id => document.getElementById(id);
+const from = byId('from'), to = byId('to'), when = byId('when');
+const convert = byId('convert'), copy = byId('copy');
+const result = byId('result'), message = byId('message');
+function reset() {
+  result.textContent = '';
+  copy.disabled = true;
+  convert.disabled = !when.value || !when.validity.valid;
+  message.textContent = when.validity.badInput || when.value && convert.disabled
+    ? '1900年から9999年までの正しい日時を分単位で入力してください。' : '';
+}
+for (const field of [from,to,when]) field.oninput = reset;
+convert.onclick = () => {
+  reset();
+  if (convert.disabled) return;
+  try {
+    result.textContent = convertTime(when.value,from.value,to.value);
+    copy.disabled = false;
+  } catch (error) {
+    message.textContent = error.message;
+  }
+};
+copy.onclick = async () => {
+  const text = result.textContent;
+  try {
+    await navigator.clipboard.writeText(text);
+    if (text === result.textContent) message.textContent = 'コピーしました。';
+  } catch {
+    if (text === result.textContent) message.textContent = '自動コピーできませんでした。結果を選択して手動でコピーしてください。';
+  }
+};
+try {
+  const clocks = [];
+  for (const [zone,name] of cities) {
+    from.add(new Option(name,zone));
+    to.add(new Option(name,zone));
+    const item = document.createElement('li');
+    const time = document.createElement('strong');
+    const date = document.createElement('small');
+    item.append(name,time,date);
+    byId('clocks').append(item);
+    clocks.push({zone,time,date});
+  }
+  to.value = 'America/New_York';
+  function tick() {
+    const now = Math.floor(Date.now()/1000)*1000;
+    for (const clock of clocks) {
+      const local = localTime(now,clock.zone);
+      clock.time.textContent = local.time+':'+local.second;
+      clock.date.textContent = local.date;
+    }
+  }
+  tick();
+  setInterval(tick,1000);
+  reset();
+} catch {
+  message.textContent = '世界時計を表示できません。タイムゾーンに対応したブラウザをお使いください。';
+}
+</script>
+</body>
+</html>

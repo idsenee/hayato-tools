@@ -1,0 +1,208 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'self' 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>SQL整形ツール｜ブラウザ完結・外部送信なし</title>
+<meta name="description" content="SQL整形をブラウザ内だけで実行。入力データは外部送信されない。">
+<meta property="og:title" content="SQL整形ツール｜ブラウザ完結・外部送信なし">
+<meta property="og:type" content="website">
+<meta property="og:description" content="SQLのキーワードを大文字にし、改行とインデントを整えます。圧縮表示とコピーにも対応。">
+<meta property="og:url" content="https://idsenee.github.io/hayato-tools/tools/sql-formatter/">
+<link rel="canonical" href="https://idsenee.github.io/hayato-tools/tools/sql-formatter/">
+<link rel="stylesheet" href="../../assets/common.css">
+<script type="application/ld+json">
+{"@context":"https://schema.org","@type":"WebApplication","name":"SQL整形","applicationCategory":"DeveloperApplication","operatingSystem":"Any","offers":{"@type":"Offer","price":0,"priceCurrency":"JPY"}}
+</script>
+<style>
+textarea {display:block;width:100%;resize:vertical;padding:12px;margin:8px 0;background:var(--bg);color:inherit;border:1px solid var(--line);border-radius:10px;font:16px/1.5 monospace}
+.row {display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:14px}
+.row label {margin-right:auto}
+#status {display:block;min-height:1.75em;color:var(--accent)}
+#status.error {color:var(--error)}
+</style>
+</head>
+<body>
+<header><a href="../../">1日1ツール工房</a></header>
+<main>
+<h1>SQL整形ツール</h1>
+<p>入力データは外部送信されません。処理はすべてあなたのブラウザ内で行われます。</p>
+<section class="card" aria-label="SQLの変換">
+<label for="source"><strong>SQLを貼り付け</strong></label>
+<textarea id="source" rows="5" spellcheck="false" autocapitalize="off" autocomplete="off" placeholder="select id, name from users where active = 1;"></textarea>
+<div class="row">
+<button id="pretty" class="primary" disabled>整形する</button>
+<button id="compact" disabled>圧縮表示</button>
+</div>
+<div class="row">
+<label for="result"><strong>変換結果</strong></label>
+<button id="copy" disabled>コピー</button>
+</div>
+<textarea id="result" rows="9" readonly spellcheck="false"></textarea>
+<small id="status" role="status"></small>
+</section>
+<p>SQLの方言によって引用符やコメント、予約語の扱いが異なります。変換結果は実行前に必ず原文と照合してください。</p>
+<h2>使い方</h2>
+<ol>
+<li>入力欄にSQLを貼り付けます。</li>
+<li>「整形する」でキーワードを大文字にして改行と字下げを整えるか、「圧縮表示」で余分な空白をまとめます。</li>
+<li>結果を確認して「コピー」を押します。</li>
+</ol>
+<h2>よくある質問</h2>
+<dl>
+<dt>SQLは実行されますか？</dt><dd>文字列として処理します。データベースへの接続やSQLの実行は行いません。</dd>
+<dt>圧縮しても改行が残るのはなぜですか？</dt><dd>行コメントの終わりや文字列内の改行は意味が変わらないように残します。</dd>
+<dt>構文の誤りも検出できますか？</dt><dd>括弧や引用符の閉じ忘れなどは通知しますが、SQL全体の構文チェックには対応していません。</dd>
+</dl>
+<aside>
+<!-- TODO: 有料版でデータベース方言別の整形設定に対応する。 -->
+<a href="#">有料版（準備中）</a>  方言別の整形設定を追加予定です。
+</aside>
+</main>
+<script>
+'use strict';
+const clauses = new Set(['SELECT','FROM','WHERE','GROUP BY','ORDER BY','HAVING','LIMIT','OFFSET',
+  'JOIN','LEFT JOIN','RIGHT JOIN','INNER JOIN','FULL JOIN','CROSS JOIN','LEFT OUTER JOIN',
+  'RIGHT OUTER JOIN','FULL OUTER JOIN','ON','UNION','UNION ALL','INTERSECT','EXCEPT',
+  'INSERT INTO','VALUES','UPDATE','SET','DELETE FROM','WITH','RETURNING']);
+const keywords = new Set(('SELECT FROM WHERE GROUP ORDER BY HAVING LIMIT OFFSET JOIN LEFT RIGHT INNER FULL CROSS OUTER ON UNION ALL INTERSECT EXCEPT INSERT INTO VALUES UPDATE SET DELETE WITH RETURNING DISTINCT AS AND OR NOT IN IS NULL TRUE FALSE LIKE BETWEEN EXISTS ASC DESC CASE WHEN THEN ELSE END COUNT SUM AVG MIN MAX CREATE TABLE DROP ALTER PRIMARY KEY DEFAULT UNIQUE REFERENCES OVER PARTITION RECURSIVE USING').split(' '));
+
+function tokenize(sql) {
+  const tokens = [];
+  const simple = /\s+|--[^\r\n]*|[:@$]?[\p{L}\p{N}_$]+|[\s\S]/uy;
+  let gap = false;
+  for (let i = 0; i < sql.length;) {
+    const start = i;
+    const c = sql[i];
+    let line = false;
+    if (sql.startsWith('/*', i)) {
+      const end = sql.indexOf('*/', i + 2);
+      if (end < 0) throw Error('ブロックコメントを */ で閉じてください。');
+      i = end + 2;
+    } else if ("'\"\x60[".includes(c)) {
+      const close = c === '[' ? ']' : c;
+      i++;
+      while (true) {
+        if (i >= sql.length) throw Error('引用符の閉じ忘れを確認してください。');
+        if (sql[i] === '\\' && close !== ']') i += 2;
+        else if (sql[i++] === close) {
+          if (sql[i] !== close) break;
+          i++;
+        }
+      }
+    } else {
+      simple.lastIndex = i;
+      const part = simple.exec(sql)[0];
+      i = simple.lastIndex;
+      if (/^\s/.test(part)) { gap = true; continue; }
+      line = part.startsWith('--');
+    }
+    const raw = sql.slice(start, i);
+    const upper = raw.toUpperCase();
+    const key = keywords.has(upper) && tokens.at(-1)?.raw !== '.' ? upper : '';
+    tokens.push({raw, key, gap, line});
+    gap = false;
+  }
+  return tokens;
+}
+
+function formatSQL(sql, compact = false) {
+  const tokens = tokenize(sql);
+  const stack = [];
+  let base = 0, indent = 0, nextLine = false, previous = '';
+  const output = [];
+  for (let i = 0; i < tokens.length; i++) {
+    const {raw, key, gap, line} = tokens[i];
+    let value = compact ? raw : key || raw;
+    let level = indent;
+    let breakBefore = nextLine;
+    nextLine = line;
+    if (raw === ')') {
+      const frame = stack.pop();
+      if (!frame) throw Error('閉じ括弧が多すぎます。');
+      ({base, indent} = frame);
+      level = indent;
+      if (frame.query && !compact) breakBefore = true;
+    }
+    if (!compact && key) {
+      for (const size of [3, 2]) {
+        const phrase = tokens.slice(i, i + size).map(t => t.key).join(' ');
+        if (i + size <= tokens.length && clauses.has(phrase)) {
+          value = phrase;
+          i += size - 1;
+          break;
+        }
+      }
+      if (clauses.has(value)) {
+        breakBefore = true;
+        level = base + (value === 'ON' ? 1 : 0);
+        indent = level + 1;
+        nextLine = true;
+      } else if (key === 'AND' || key === 'OR') breakBefore = true;
+    }
+    if (raw === '(') {
+      const query = ['SELECT','WITH'].includes(tokens[i+1]?.key);
+      stack.push({base, indent, query});
+      if (stack.length > 100) throw Error('括弧の入れ子は100段まで対応しています。');
+      if (query) base = indent + 1;
+    }
+    if (!compact && (raw === ';' || (raw === ',' && (!stack.length || stack.at(-1).query)))) {
+      nextLine = true;
+      if (raw === ';') indent = base;
+    }
+    if (output.length) {
+      if (breakBefore) output.push('\n' + '  '.repeat(compact ? 0 : level));
+      else if (gap || (!compact && previous === ',')) output.push(' ');
+    }
+    output.push(value);
+    previous = raw;
+  }
+  if (stack.length) throw Error('閉じ括弧が足りません。');
+  return output.join('');
+}
+
+const source = document.getElementById('source');
+const result = document.getElementById('result');
+const pretty = document.getElementById('pretty');
+const compact = document.getElementById('compact');
+const copy = document.getElementById('copy');
+const message = document.getElementById('status');
+function report(text, error = false) {
+  message.textContent = text;
+  message.classList.toggle('error', error);
+}
+function resetResult() {
+  pretty.disabled = compact.disabled = !source.value.trim();
+  result.value = '';
+  copy.disabled = true;
+  report('');
+}
+source.addEventListener('input', resetResult);
+resetResult();
+for (const button of [pretty, compact]) {
+  button.addEventListener('click', () => {
+    resetResult();
+    try {
+      result.value = formatSQL(source.value, button === compact);
+      copy.disabled = !result.value;
+      report(button === compact ? '圧縮しました。' : '整形しました。');
+    } catch (error) {
+      report(error.message, true);
+    }
+  });
+}
+copy.addEventListener('click', async () => {
+  const text = result.value;
+  try {
+    await navigator.clipboard.writeText(text);
+    if (result.value === text) report('コピーしました。');
+  } catch {
+    if (result.value !== text) return;
+    result.select();
+    report('コピーできませんでした。選択した結果を手動でコピーしてください。', true);
+  }
+});
+</script>
+</body>
+</html>

@@ -8,8 +8,12 @@
       "category": "PDF",
       "description": "複数のPDFをブラウザ内だけで結合してダウンロード。ファイルは外部サーバーへ送信されない。",
       "path": "tools/pdf-merge/",
-      "input": ["application/pdf"],
-      "output": ["application/pdf"],
+      "input": [
+        "application/pdf"
+      ],
+      "output": [
+        "application/pdf"
+      ],
       "localOnly": true,
       "free": true,
       "paidEdition": "planned",
@@ -21,8 +25,16 @@
       "category": "画像",
       "description": "PNG・JPG・WebP画像をブラウザ内だけで相互変換。画像は外部サーバーへ送信されない。",
       "path": "tools/image-to-webp/",
-      "input": ["image/png","image/jpeg","image/webp"],
-      "output": ["image/png","image/jpeg","image/webp"],
+      "input": [
+        "image/png",
+        "image/jpeg",
+        "image/webp"
+      ],
+      "output": [
+        "image/png",
+        "image/jpeg",
+        "image/webp"
+      ],
       "localOnly": true,
       "free": true,
       "paidEdition": "planned",
@@ -34,8 +46,16 @@
       "category": "データ変換",
       "description": "CSV・JSON・Markdown表をブラウザ内だけで相互変換。データは外部サーバーへ送信されない。",
       "path": "tools/csv-json-md-converter/",
-      "input": ["text/csv","application/json","text/markdown"],
-      "output": ["text/csv","application/json","text/markdown"],
+      "input": [
+        "text/csv",
+        "application/json",
+        "text/markdown"
+      ],
+      "output": [
+        "text/csv",
+        "application/json",
+        "text/markdown"
+      ],
       "localOnly": true,
       "free": true,
       "paidEdition": "planned",
@@ -47,8 +67,12 @@
       "category": "ビジネス計算",
       "description": "原価・手数料・目標粗利率から販売価格を逆算。入力データは外部送信されない。",
       "path": "tools/margin-fee-calculator/",
-      "input": ["number"],
-      "output": ["number"],
+      "input": [
+        "number"
+      ],
+      "output": [
+        "number"
+      ],
       "localOnly": true,
       "free": true,
       "paidEdition": "planned",
@@ -60,8 +84,12 @@
       "category": "開発",
       "description": "HTMLを貼るだけで即プレビューしてダウンロード。入力データは外部送信されない。",
       "path": "tools/single-html-preview/",
-      "input": ["text/html"],
-      "output": ["text/html"],
+      "input": [
+        "text/html"
+      ],
+      "output": [
+        "text/html"
+      ],
       "localOnly": true,
       "free": true,
       "paidEdition": "planned",
@@ -73,8 +101,14 @@
       "category": "開発",
       "description": "llms.txt・OGPメタタグ・sitemap.xml雛形をブラウザ内だけで生成。入力データは外部送信されない。",
       "path": "tools/llms-txt-generator/",
-      "input": ["text/plain"],
-      "output": ["text/plain","text/html","application/xml"],
+      "input": [
+        "text/plain"
+      ],
+      "output": [
+        "text/plain",
+        "text/html",
+        "application/xml"
+      ],
       "localOnly": true,
       "free": true,
       "paidEdition": "planned",
@@ -86,8 +120,13 @@
       "category": "ユーティリティ",
       "description": "URLやWi-Fi情報のQRコードをブラウザ内だけで生成しSVG/PNG保存。入力データは外部送信されない。",
       "path": "tools/qr-code-generator/",
-      "input": ["text/plain"],
-      "output": ["image/svg+xml","image/png"],
+      "input": [
+        "text/plain"
+      ],
+      "output": [
+        "image/svg+xml",
+        "image/png"
+      ],
       "localOnly": true,
       "free": true,
       "paidEdition": "planned",
@@ -99,8 +138,12 @@
       "category": "ユーティリティ",
       "description": "安全なパスワードをブラウザ内だけで生成。入力データは外部送信されない。",
       "path": "tools/password-generator/",
-      "input": ["text/plain"],
-      "output": ["text/plain"],
+      "input": [
+        "text/plain"
+      ],
+      "output": [
+        "text/plain"
+      ],
       "localOnly": true,
       "free": true,
       "paidEdition": "planned",
@@ -112,8 +155,12 @@
       "category": "開発",
       "description": "JSONの整形・圧縮・検証をブラウザ内だけで実行。入力データは外部送信されない。",
       "path": "tools/json-formatter/",
-      "input": ["text/plain"],
-      "output": ["text/plain"],
+      "input": [
+        "text/plain"
+      ],
+      "output": [
+        "text/plain"
+      ],
       "localOnly": true,
       "free": true,
       "paidEdition": "planned",
@@ -125,8 +172,12 @@
       "category": "開発",
       "description": "Base64とURLエンコードをブラウザ内だけで相互変換。入力データは外部送信されない。",
       "path": "tools/base64-converter/",
-      "input": ["text/plain"],
-      "output": ["text/plain"],
+      "input": [
+        "text/plain"
+      ],
+      "output": [
+        "text/plain"
+      ],
       "localOnly": true,
       "free": true,
       "paidEdition": "planned",
@@ -138,8 +189,12 @@
       "category": "執筆",
       "description": "Markdownをブラウザ内だけでプレビューしHTMLへ変換。入力データは外部送信されない。",
       "path": "tools/markdown-preview/",
-      "input": ["text/plain"],
-      "output": ["text/plain"],
+      "input": [
+        "text/plain"
+      ],
+      "output": [
+        "text/plain"
+      ],
       "localOnly": true,
       "free": true,
       "paidEdition": "planned",
@@ -151,8 +206,12 @@
       "category": "デザイン",
       "description": "カラーコード変換と配色パレット生成をブラウザ内だけで実行。入力データは外部送信されない。",
       "path": "tools/color-code-converter/",
-      "input": ["text/plain"],
-      "output": ["text/plain"],
+      "input": [
+        "text/plain"
+      ],
+      "output": [
+        "text/plain"
+      ],
       "localOnly": true,
       "free": true,
       "paidEdition": "planned",
@@ -164,8 +223,12 @@
       "category": "ユーティリティ",
       "description": "長さ・重さ・温度・データ量などの単位変換をブラウザ内だけで実行。入力データは外部送信されない。",
       "path": "tools/unit-converter/",
-      "input": ["text/plain"],
-      "output": ["text/plain"],
+      "input": [
+        "text/plain"
+      ],
+      "output": [
+        "text/plain"
+      ],
       "localOnly": true,
       "free": true,
       "paidEdition": "planned",
@@ -177,8 +240,12 @@
       "category": "開発",
       "description": "Unixタイムスタンプと日時の相互変換をブラウザ内だけで実行。入力データは外部送信されない。",
       "path": "tools/timestamp-converter/",
-      "input": ["text/plain"],
-      "output": ["text/plain"],
+      "input": [
+        "text/plain"
+      ],
+      "output": [
+        "text/plain"
+      ],
       "localOnly": true,
       "free": true,
       "paidEdition": "planned",
@@ -190,8 +257,12 @@
       "category": "執筆",
       "description": "文字数カウントとテキスト差分比較をブラウザ内だけで実行。入力データは外部送信されない。",
       "path": "tools/text-diff-counter/",
-      "input": ["text/plain"],
-      "output": ["text/plain"],
+      "input": [
+        "text/plain"
+      ],
+      "output": [
+        "text/plain"
+      ],
       "localOnly": true,
       "free": true,
       "paidEdition": "planned",
@@ -203,8 +274,12 @@
       "category": "画像",
       "description": "画像のリサイズと圧縮をブラウザ内だけで実行。画像は外部送信されない。",
       "path": "tools/image-resize-compress/",
-      "input": ["text/plain"],
-      "output": ["text/plain"],
+      "input": [
+        "text/plain"
+      ],
+      "output": [
+        "text/plain"
+      ],
       "localOnly": true,
       "free": true,
       "paidEdition": "planned",
@@ -216,8 +291,12 @@
       "category": "PDF",
       "description": "PDFのページ分割と回転をブラウザ内だけで実行。ファイルは外部送信されない。",
       "path": "tools/pdf-split-rotate/",
-      "input": ["text/plain"],
-      "output": ["text/plain"],
+      "input": [
+        "text/plain"
+      ],
+      "output": [
+        "text/plain"
+      ],
       "localOnly": true,
       "free": true,
       "paidEdition": "planned",
@@ -229,8 +308,12 @@
       "category": "ビジネス計算",
       "description": "請求金額と消費税・源泉徴収の計算をブラウザ内だけで実行。入力データは外部送信されない。",
       "path": "tools/invoice-calculator/",
-      "input": ["text/plain"],
-      "output": ["text/plain"],
+      "input": [
+        "text/plain"
+      ],
+      "output": [
+        "text/plain"
+      ],
       "localOnly": true,
       "free": true,
       "paidEdition": "planned",
@@ -242,8 +325,12 @@
       "category": "執筆",
       "description": "SNS投稿の文字数確認と改行整形をブラウザ内だけで実行。入力データは外部送信されない。",
       "path": "tools/sns-character-counter/",
-      "input": ["text/plain"],
-      "output": ["text/plain"],
+      "input": [
+        "text/plain"
+      ],
+      "output": [
+        "text/plain"
+      ],
       "localOnly": true,
       "free": true,
       "paidEdition": "planned",
@@ -255,8 +342,12 @@
       "category": "ユーティリティ",
       "description": "年齢や日数の計算をブラウザ内だけで実行。入力データは外部送信されない。",
       "path": "tools/age-date-calculator/",
-      "input": ["text/plain"],
-      "output": ["text/plain"],
+      "input": [
+        "text/plain"
+      ],
+      "output": [
+        "text/plain"
+      ],
       "localOnly": true,
       "free": true,
       "paidEdition": "planned",
@@ -268,8 +359,12 @@
       "category": "ビジネス計算",
       "description": "ローン返済額と金利の計算をブラウザ内だけで実行。入力データは外部送信されない。",
       "path": "tools/loan-interest-calculator/",
-      "input": ["text/plain"],
-      "output": ["text/plain"],
+      "input": [
+        "text/plain"
+      ],
+      "output": [
+        "text/plain"
+      ],
       "localOnly": true,
       "free": true,
       "paidEdition": "planned",
@@ -281,8 +376,12 @@
       "category": "画像",
       "description": "画像のEXIF情報確認と削除をブラウザ内だけで実行。画像は外部送信されない。",
       "path": "tools/image-exif-remover/",
-      "input": ["text/plain"],
-      "output": ["text/plain"],
+      "input": [
+        "text/plain"
+      ],
+      "output": [
+        "text/plain"
+      ],
       "localOnly": true,
       "free": true,
       "paidEdition": "planned",
@@ -294,8 +393,12 @@
       "category": "開発",
       "description": "正規表現のテストをブラウザ内だけで実行。入力データは外部送信されない。",
       "path": "tools/regex-tester/",
-      "input": ["text/plain"],
-      "output": ["text/plain"],
+      "input": [
+        "text/plain"
+      ],
+      "output": [
+        "text/plain"
+      ],
       "localOnly": true,
       "free": true,
       "paidEdition": "planned",
@@ -307,8 +410,12 @@
       "category": "データ変換",
       "description": "CSVの表形式編集と整形をブラウザ内だけで実行。入力データは外部送信されない。",
       "path": "tools/csv-editor/",
-      "input": ["text/plain"],
-      "output": ["text/plain"],
+      "input": [
+        "text/plain"
+      ],
+      "output": [
+        "text/plain"
+      ],
       "localOnly": true,
       "free": true,
       "paidEdition": "planned",
@@ -320,8 +427,12 @@
       "category": "画像",
       "description": "画像をPDFへブラウザ内だけで変換。画像は外部送信されない。",
       "path": "tools/image-to-pdf/",
-      "input": ["text/plain"],
-      "output": ["text/plain"],
+      "input": [
+        "text/plain"
+      ],
+      "output": [
+        "text/plain"
+      ],
       "localOnly": true,
       "free": true,
       "paidEdition": "planned",
@@ -333,8 +444,12 @@
       "category": "執筆",
       "description": "英字ケースや全角半角の変換をブラウザ内だけで実行。入力データは外部送信されない。",
       "path": "tools/text-case-converter/",
-      "input": ["text/plain"],
-      "output": ["text/plain"],
+      "input": [
+        "text/plain"
+      ],
+      "output": [
+        "text/plain"
+      ],
       "localOnly": true,
       "free": true,
       "paidEdition": "planned",
@@ -346,8 +461,12 @@
       "category": "ユーティリティ",
       "description": "ポモドーロタイマーをブラウザ内だけで実行。入力データは外部送信されない。",
       "path": "tools/pomodoro-timer/",
-      "input": ["text/plain"],
-      "output": ["text/plain"],
+      "input": [
+        "text/plain"
+      ],
+      "output": [
+        "text/plain"
+      ],
       "localOnly": true,
       "free": true,
       "paidEdition": "planned",
@@ -359,8 +478,12 @@
       "category": "執筆",
       "description": "Markdown表の生成をブラウザ内だけで実行。入力データは外部送信されない。",
       "path": "tools/markdown-table-generator/",
-      "input": ["text/plain"],
-      "output": ["text/plain"],
+      "input": [
+        "text/plain"
+      ],
+      "output": [
+        "text/plain"
+      ],
       "localOnly": true,
       "free": true,
       "paidEdition": "planned",
@@ -372,8 +495,12 @@
       "category": "開発",
       "description": "UUIDとハッシュ値の生成をブラウザ内だけで実行。入力データは外部送信されない。",
       "path": "tools/uuid-hash-generator/",
-      "input": ["text/plain"],
-      "output": ["text/plain"],
+      "input": [
+        "text/plain"
+      ],
+      "output": [
+        "text/plain"
+      ],
       "localOnly": true,
       "free": true,
       "paidEdition": "planned",
@@ -385,8 +512,12 @@
       "category": "PDF",
       "description": "PDFからテキスト抽出をブラウザ内だけで実行。ファイルは外部送信されない。",
       "path": "tools/pdf-text-extractor/",
-      "input": ["text/plain"],
-      "output": ["text/plain"],
+      "input": [
+        "text/plain"
+      ],
+      "output": [
+        "text/plain"
+      ],
       "localOnly": true,
       "free": true,
       "paidEdition": "planned",
@@ -398,8 +529,12 @@
       "category": "ユーティリティ",
       "description": "営業日の計算をブラウザ内だけで実行。入力データは外部送信されない。",
       "path": "tools/business-days-calculator/",
-      "input": ["text/plain"],
-      "output": ["text/plain"],
+      "input": [
+        "text/plain"
+      ],
+      "output": [
+        "text/plain"
+      ],
       "localOnly": true,
       "free": true,
       "paidEdition": "planned",
@@ -411,8 +546,12 @@
       "category": "開発",
       "description": "URLエンコードとデコードをブラウザ内だけで実行。入力データは外部送信されない。",
       "path": "tools/url-encoder/",
-      "input": ["text/plain"],
-      "output": ["text/plain"],
+      "input": [
+        "text/plain"
+      ],
+      "output": [
+        "text/plain"
+      ],
       "localOnly": true,
       "free": true,
       "paidEdition": "planned",
@@ -424,8 +563,12 @@
       "category": "画像",
       "description": "画像からの色抽出をブラウザ内だけで実行。画像は外部送信されない。",
       "path": "tools/image-color-picker/",
-      "input": ["text/plain"],
-      "output": ["text/plain"],
+      "input": [
+        "text/plain"
+      ],
+      "output": [
+        "text/plain"
+      ],
       "localOnly": true,
       "free": true,
       "paidEdition": "planned",
@@ -437,8 +580,12 @@
       "category": "ビジネス計算",
       "description": "割合や増減率の計算をブラウザ内だけで実行。入力データは外部送信されない。",
       "path": "tools/percentage-calculator/",
-      "input": ["text/plain"],
-      "output": ["text/plain"],
+      "input": [
+        "text/plain"
+      ],
+      "output": [
+        "text/plain"
+      ],
       "localOnly": true,
       "free": true,
       "paidEdition": "planned",
@@ -450,8 +597,12 @@
       "category": "執筆",
       "description": "リストの並び替えと重複除去をブラウザ内だけで実行。入力データは外部送信されない。",
       "path": "tools/list-sorter-deduper/",
-      "input": ["text/plain"],
-      "output": ["text/plain"],
+      "input": [
+        "text/plain"
+      ],
+      "output": [
+        "text/plain"
+      ],
       "localOnly": true,
       "free": true,
       "paidEdition": "planned",
@@ -463,8 +614,12 @@
       "category": "画像",
       "description": "バーコード生成をブラウザ内だけで実行。入力データは外部送信されない。",
       "path": "tools/barcode-generator/",
-      "input": ["text/plain"],
-      "output": ["text/plain"],
+      "input": [
+        "text/plain"
+      ],
+      "output": [
+        "text/plain"
+      ],
       "localOnly": true,
       "free": true,
       "paidEdition": "planned",
@@ -476,8 +631,12 @@
       "category": "画像",
       "description": "SVGの最適化とプレビューをブラウザ内だけで実行。入力データは外部送信されない。",
       "path": "tools/svg-optimizer/",
-      "input": ["text/plain"],
-      "output": ["text/plain"],
+      "input": [
+        "text/plain"
+      ],
+      "output": [
+        "text/plain"
+      ],
       "localOnly": true,
       "free": true,
       "paidEdition": "planned",
@@ -489,8 +648,12 @@
       "category": "ビジネス計算",
       "description": "複利と積立の計算をブラウザ内だけで実行。入力データは外部送信されない。",
       "path": "tools/compound-interest-calculator/",
-      "input": ["text/plain"],
-      "output": ["text/plain"],
+      "input": [
+        "text/plain"
+      ],
+      "output": [
+        "text/plain"
+      ],
       "localOnly": true,
       "free": true,
       "paidEdition": "planned",
@@ -502,8 +665,12 @@
       "category": "開発",
       "description": "OGPタグの生成と確認をブラウザ内だけで実行。入力データは外部送信されない。",
       "path": "tools/ogp-checker/",
-      "input": ["text/plain"],
-      "output": ["text/plain"],
+      "input": [
+        "text/plain"
+      ],
+      "output": [
+        "text/plain"
+      ],
       "localOnly": true,
       "free": true,
       "paidEdition": "planned",
@@ -515,8 +682,12 @@
       "category": "画像",
       "description": "ファビコン生成をブラウザ内だけで実行。画像は外部送信されない。",
       "path": "tools/favicon-generator/",
-      "input": ["text/plain"],
-      "output": ["text/plain"],
+      "input": [
+        "text/plain"
+      ],
+      "output": [
+        "text/plain"
+      ],
       "localOnly": true,
       "free": true,
       "paidEdition": "planned",
@@ -528,8 +699,12 @@
       "category": "画像",
       "description": "2枚の画像比較をブラウザ内だけで実行。画像は外部送信されない。",
       "path": "tools/diff-image-compare/",
-      "input": ["text/plain"],
-      "output": ["text/plain"],
+      "input": [
+        "text/plain"
+      ],
+      "output": [
+        "text/plain"
+      ],
       "localOnly": true,
       "free": true,
       "paidEdition": "planned",
@@ -541,8 +716,12 @@
       "category": "ビジネス計算",
       "description": "勤務時間と残業代の計算をブラウザ内だけで実行。入力データは外部送信されない。",
       "path": "tools/work-hours-calculator/",
-      "input": ["text/plain"],
-      "output": ["text/plain"],
+      "input": [
+        "text/plain"
+      ],
+      "output": [
+        "text/plain"
+      ],
       "localOnly": true,
       "free": true,
       "paidEdition": "planned",
@@ -554,8 +733,12 @@
       "category": "開発",
       "description": "HTMLエンティティ変換をブラウザ内だけで実行。入力データは外部送信されない。",
       "path": "tools/html-entity-converter/",
-      "input": ["text/plain"],
-      "output": ["text/plain"],
+      "input": [
+        "text/plain"
+      ],
+      "output": [
+        "text/plain"
+      ],
       "localOnly": true,
       "free": true,
       "paidEdition": "planned",
@@ -567,8 +750,12 @@
       "category": "データ変換",
       "description": "JSONとCSVの相互変換をブラウザ内だけで実行。入力データは外部送信されない。",
       "path": "tools/json-to-csv/",
-      "input": ["text/plain"],
-      "output": ["text/plain"],
+      "input": [
+        "text/plain"
+      ],
+      "output": [
+        "text/plain"
+      ],
       "localOnly": true,
       "free": true,
       "paidEdition": "planned",
@@ -580,8 +767,12 @@
       "category": "画像",
       "description": "画像の切り抜きと回転をブラウザ内だけで実行。画像は外部送信されない。",
       "path": "tools/image-crop-rotate/",
-      "input": ["text/plain"],
-      "output": ["text/plain"],
+      "input": [
+        "text/plain"
+      ],
+      "output": [
+        "text/plain"
+      ],
       "localOnly": true,
       "free": true,
       "paidEdition": "planned",
@@ -593,8 +784,12 @@
       "category": "ユーティリティ",
       "description": "割り勘の計算をブラウザ内だけで実行。入力データは外部送信されない。",
       "path": "tools/split-bill-calculator/",
-      "input": ["text/plain"],
-      "output": ["text/plain"],
+      "input": [
+        "text/plain"
+      ],
+      "output": [
+        "text/plain"
+      ],
       "localOnly": true,
       "free": true,
       "paidEdition": "planned",
@@ -606,8 +801,12 @@
       "category": "開発",
       "description": "cron式の作成と確認をブラウザ内だけで実行。入力データは外部送信されない。",
       "path": "tools/cron-expression-builder/",
-      "input": ["text/plain"],
-      "output": ["text/plain"],
+      "input": [
+        "text/plain"
+      ],
+      "output": [
+        "text/plain"
+      ],
       "localOnly": true,
       "free": true,
       "paidEdition": "planned",
@@ -619,8 +818,12 @@
       "category": "ユーティリティ",
       "description": "テキスト音声読み上げをブラウザ内だけで実行。入力データは外部送信されない。",
       "path": "tools/text-to-speech/",
-      "input": ["text/plain"],
-      "output": ["text/plain"],
+      "input": [
+        "text/plain"
+      ],
+      "output": [
+        "text/plain"
+      ],
       "localOnly": true,
       "free": true,
       "paidEdition": "planned",
@@ -632,8 +835,12 @@
       "category": "ユーティリティ",
       "description": "サイコロや抽選をブラウザ内だけで実行。入力データは外部送信されない。",
       "path": "tools/dice-roulette/",
-      "input": ["text/plain"],
-      "output": ["text/plain"],
+      "input": [
+        "text/plain"
+      ],
+      "output": [
+        "text/plain"
+      ],
       "localOnly": true,
       "free": true,
       "paidEdition": "planned",
@@ -645,8 +852,12 @@
       "category": "ユーティリティ",
       "description": "和暦と西暦の変換をブラウザ内だけで実行。入力データは外部送信されない。",
       "path": "tools/era-converter/",
-      "input": ["text/plain"],
-      "output": ["text/plain"],
+      "input": [
+        "text/plain"
+      ],
+      "output": [
+        "text/plain"
+      ],
       "localOnly": true,
       "free": true,
       "paidEdition": "planned",
@@ -658,8 +869,12 @@
       "category": "ユーティリティ",
       "description": "データ量の単位変換をブラウザ内だけで実行。入力データは外部送信されない。",
       "path": "tools/file-size-converter/",
-      "input": ["text/plain"],
-      "output": ["text/plain"],
+      "input": [
+        "text/plain"
+      ],
+      "output": [
+        "text/plain"
+      ],
       "localOnly": true,
       "free": true,
       "paidEdition": "planned",
@@ -671,8 +886,12 @@
       "category": "ユーティリティ",
       "description": "ストップウォッチとタイマーをブラウザ内だけで実行。入力データは外部送信されない。",
       "path": "tools/stopwatch-timer/",
-      "input": ["text/plain"],
-      "output": ["text/plain"],
+      "input": [
+        "text/plain"
+      ],
+      "output": [
+        "text/plain"
+      ],
       "localOnly": true,
       "free": true,
       "paidEdition": "planned",
@@ -684,8 +903,12 @@
       "category": "開発",
       "description": "CSSグラデーション生成をブラウザ内だけで実行。入力データは外部送信されない。",
       "path": "tools/gradient-generator/",
-      "input": ["text/plain"],
-      "output": ["text/plain"],
+      "input": [
+        "text/plain"
+      ],
+      "output": [
+        "text/plain"
+      ],
       "localOnly": true,
       "free": true,
       "paidEdition": "planned",
@@ -697,8 +920,12 @@
       "category": "開発",
       "description": "CSS box-shadow生成をブラウザ内だけで実行。入力データは外部送信されない。",
       "path": "tools/shadow-generator/",
-      "input": ["text/plain"],
-      "output": ["text/plain"],
+      "input": [
+        "text/plain"
+      ],
+      "output": [
+        "text/plain"
+      ],
       "localOnly": true,
       "free": true,
       "paidEdition": "planned",
@@ -710,8 +937,12 @@
       "category": "執筆",
       "description": "テキストの繰り返しと一括置換をブラウザ内だけで実行。入力データは外部送信されない。",
       "path": "tools/text-repeater/",
-      "input": ["text/plain"],
-      "output": ["text/plain"],
+      "input": [
+        "text/plain"
+      ],
+      "output": [
+        "text/plain"
+      ],
       "localOnly": true,
       "free": true,
       "paidEdition": "planned",
@@ -723,8 +954,12 @@
       "category": "画像",
       "description": "画像へのモザイク・ぼかしをブラウザ内だけで実行。画像は外部送信されない。",
       "path": "tools/image-mosaic/",
-      "input": ["text/plain"],
-      "output": ["text/plain"],
+      "input": [
+        "text/plain"
+      ],
+      "output": [
+        "text/plain"
+      ],
       "localOnly": true,
       "free": true,
       "paidEdition": "planned",
@@ -736,8 +971,12 @@
       "category": "画像",
       "description": "アスペクト比の計算をブラウザ内だけで実行。入力データは外部送信されない。",
       "path": "tools/aspect-ratio-calculator/",
-      "input": ["text/plain"],
-      "output": ["text/plain"],
+      "input": [
+        "text/plain"
+      ],
+      "output": [
+        "text/plain"
+      ],
       "localOnly": true,
       "free": true,
       "paidEdition": "planned",
@@ -749,8 +988,12 @@
       "category": "執筆",
       "description": "ダミーテキスト生成をブラウザ内だけで実行。入力データは外部送信されない。",
       "path": "tools/lorem-ipsum-generator/",
-      "input": ["text/plain"],
-      "output": ["text/plain"],
+      "input": [
+        "text/plain"
+      ],
+      "output": [
+        "text/plain"
+      ],
       "localOnly": true,
       "free": true,
       "paidEdition": "planned",
@@ -762,8 +1005,12 @@
       "category": "データ変換",
       "description": "YAMLとJSONの相互変換をブラウザ内だけで実行。入力データは外部送信されない。",
       "path": "tools/yaml-json-converter/",
-      "input": ["text/plain"],
-      "output": ["text/plain"],
+      "input": [
+        "text/plain"
+      ],
+      "output": [
+        "text/plain"
+      ],
       "localOnly": true,
       "free": true,
       "paidEdition": "planned",
@@ -775,8 +1022,12 @@
       "category": "ユーティリティ",
       "description": "モールス信号の変換と再生をブラウザ内だけで実行。入力データは外部送信されない。",
       "path": "tools/morse-code-converter/",
-      "input": ["text/plain"],
-      "output": ["text/plain"],
+      "input": [
+        "text/plain"
+      ],
+      "output": [
+        "text/plain"
+      ],
       "localOnly": true,
       "free": true,
       "paidEdition": "planned",
@@ -788,8 +1039,12 @@
       "category": "ユーティリティ",
       "description": "温度や料理単位の変換をブラウザ内だけで実行。入力データは外部送信されない。",
       "path": "tools/temperature-converter/",
-      "input": ["text/plain"],
-      "output": ["text/plain"],
+      "input": [
+        "text/plain"
+      ],
+      "output": [
+        "text/plain"
+      ],
       "localOnly": true,
       "free": true,
       "paidEdition": "planned",
@@ -801,8 +1056,12 @@
       "category": "開発",
       "description": "Gitコマンドの生成をブラウザ内だけで実行。入力データは外部送信されない。",
       "path": "tools/git-command-builder/",
-      "input": ["text/plain"],
-      "output": ["text/plain"],
+      "input": [
+        "text/plain"
+      ],
+      "output": [
+        "text/plain"
+      ],
       "localOnly": true,
       "free": true,
       "paidEdition": "planned",
@@ -814,8 +1073,12 @@
       "category": "画像",
       "description": "配色パレット生成をブラウザ内だけで実行。入力データは外部送信されない。",
       "path": "tools/color-palette-generator/",
-      "input": ["text/plain"],
-      "output": ["text/plain"],
+      "input": [
+        "text/plain"
+      ],
+      "output": [
+        "text/plain"
+      ],
       "localOnly": true,
       "free": true,
       "paidEdition": "planned",
@@ -827,8 +1090,12 @@
       "category": "開発",
       "description": "進数変換をブラウザ内だけで実行。入力データは外部送信されない。",
       "path": "tools/binary-hex-converter/",
-      "input": ["text/plain"],
-      "output": ["text/plain"],
+      "input": [
+        "text/plain"
+      ],
+      "output": [
+        "text/plain"
+      ],
       "localOnly": true,
       "free": true,
       "paidEdition": "planned",
@@ -840,8 +1107,12 @@
       "category": "画像",
       "description": "画像とBase64の相互変換をブラウザ内だけで実行。画像は外部送信されない。",
       "path": "tools/image-base64/",
-      "input": ["text/plain"],
-      "output": ["text/plain"],
+      "input": [
+        "text/plain"
+      ],
+      "output": [
+        "text/plain"
+      ],
       "localOnly": true,
       "free": true,
       "paidEdition": "planned",
@@ -853,8 +1124,12 @@
       "category": "執筆",
       "description": "読了時間の計算をブラウザ内だけで実行。入力データは外部送信されない。",
       "path": "tools/reading-time-calculator/",
-      "input": ["text/plain"],
-      "output": ["text/plain"],
+      "input": [
+        "text/plain"
+      ],
+      "output": [
+        "text/plain"
+      ],
       "localOnly": true,
       "free": true,
       "paidEdition": "planned",
@@ -866,8 +1141,12 @@
       "category": "ユーティリティ",
       "description": "電気代の計算をブラウザ内だけで実行。入力データは外部送信されない。",
       "path": "tools/electricity-cost-calculator/",
-      "input": ["text/plain"],
-      "output": ["text/plain"],
+      "input": [
+        "text/plain"
+      ],
+      "output": [
+        "text/plain"
+      ],
       "localOnly": true,
       "free": true,
       "paidEdition": "planned",
@@ -879,8 +1158,12 @@
       "category": "PDF",
       "description": "PDFのページ数と情報確認をブラウザ内だけで実行。ファイルは外部送信されない。",
       "path": "tools/pdf-page-counter/",
-      "input": ["text/plain"],
-      "output": ["text/plain"],
+      "input": [
+        "text/plain"
+      ],
+      "output": [
+        "text/plain"
+      ],
       "localOnly": true,
       "free": true,
       "paidEdition": "planned",
@@ -892,8 +1175,12 @@
       "category": "ユーティリティ",
       "description": "メトロノームをブラウザ内だけで実行。入力データは外部送信されない。",
       "path": "tools/metronome/",
-      "input": ["text/plain"],
-      "output": ["text/plain"],
+      "input": [
+        "text/plain"
+      ],
+      "output": [
+        "text/plain"
+      ],
       "localOnly": true,
       "free": true,
       "paidEdition": "planned",
@@ -905,8 +1192,12 @@
       "category": "ユーティリティ",
       "description": "BMIの計算をブラウザ内だけで実行。入力データは外部送信されない。",
       "path": "tools/bmi-calculator/",
-      "input": ["text/plain"],
-      "output": ["text/plain"],
+      "input": [
+        "text/plain"
+      ],
+      "output": [
+        "text/plain"
+      ],
       "localOnly": true,
       "free": true,
       "paidEdition": "planned",
@@ -918,8 +1209,63 @@
       "category": "執筆",
       "description": "テキストからURL抽出をブラウザ内だけで実行。入力データは外部送信されない。",
       "path": "tools/text-extract-urls/",
-      "input": ["text/plain"],
-      "output": ["text/plain"],
+      "input": [
+        "text/plain"
+      ],
+      "output": [
+        "text/plain"
+      ],
+      "localOnly": true,
+      "free": true,
+      "paidEdition": "planned",
+      "updated": "2026-12-22"
+    },
+    {
+      "slug": "world-clock",
+      "name": "世界時計・時差計算",
+      "category": "ユーティリティ",
+      "description": "世界時計と時差計算をブラウザ内だけで実行。入力データは外部送信されない。",
+      "path": "tools/world-clock/",
+      "input": [
+        "text/plain"
+      ],
+      "output": [
+        "text/plain"
+      ],
+      "localOnly": true,
+      "free": true,
+      "paidEdition": "planned",
+      "updated": "2026-12-22"
+    },
+    {
+      "slug": "image-filter",
+      "name": "画像フィルター加工",
+      "category": "画像",
+      "description": "画像フィルター加工をブラウザ内だけで実行。画像は外部送信されない。",
+      "path": "tools/image-filter/",
+      "input": [
+        "text/plain"
+      ],
+      "output": [
+        "text/plain"
+      ],
+      "localOnly": true,
+      "free": true,
+      "paidEdition": "planned",
+      "updated": "2026-12-22"
+    },
+    {
+      "slug": "sql-formatter",
+      "name": "SQL整形",
+      "category": "開発",
+      "description": "SQL整形をブラウザ内だけで実行。入力データは外部送信されない。",
+      "path": "tools/sql-formatter/",
+      "input": [
+        "text/plain"
+      ],
+      "output": [
+        "text/plain"
+      ],
       "localOnly": true,
       "free": true,
       "paidEdition": "planned",

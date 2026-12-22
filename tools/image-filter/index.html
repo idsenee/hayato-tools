@@ -1,0 +1,215 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src blob:; base-uri 'none'; form-action 'none'">
+<title>画像フィルター加工｜ブラウザ完結・外部送信なし</title>
+<meta name="description" content="画像フィルター加工をブラウザ内だけで実行。画像は外部送信されない。">
+<meta property="og:title" content="画像フィルター加工｜ブラウザ完結・外部送信なし">
+<meta property="og:type" content="website">
+<meta property="og:description" content="明るさや彩度など6種類のフィルターを調整し、PNGで保存できます。">
+<meta property="og:url" content="https://idsenee.github.io/hayato-tools/tools/image-filter/">
+<link rel="stylesheet" href="../../assets/common.css">
+<script type="application/ld+json">
+{"@context":"https://schema.org","@type":"WebApplication","name":"画像フィルター加工","applicationCategory":"UtilitiesApplication","operatingSystem":"Any","offers":{"@type":"Offer","price":0,"priceCurrency":"JPY"}}
+</script>
+<link rel="canonical" href="https://idsenee.github.io/hayato-tools/tools/image-filter/">
+<style>
+#file {display:block;width:100%;font:inherit;margin-top:6px}
+#file::file-selector-button {font:inherit;background:var(--wash);color:var(--accent);border:0;border-radius:9px;padding:9px 14px;cursor:pointer}
+.preview {display:grid;grid-template-columns:minmax(0,1fr);place-items:center;border-radius:12px;background:var(--bg);min-height:150px;margin:16px 0 8px;overflow:hidden}
+canvas {max-width:100%;max-height:44vh;height:auto}
+#error {color:var(--error)}
+fieldset {border:0;padding:0;margin:18px 0;min-width:0}
+#presets {display:flex;gap:6px;flex-wrap:wrap;margin:6px 0 18px}
+#presets button {font-size:.9rem;padding:7px 10px}
+#controls {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:12px 28px}
+output {float:right;font-variant-numeric:tabular-nums;color:var(--accent)}
+input[type=range] {display:block;width:100%;margin:0;height:28px;accent-color:var(--accent)}
+.primary {width:100%}
+</style>
+</head>
+<body>
+<header><a href="../../">1日1ツール工房</a></header>
+<main>
+<h1>画像フィルター加工</h1>
+<p>入力データは外部送信されません。処理はすべてあなたのブラウザ内で行われます。</p>
+<section class="card" aria-label="画像の編集">
+<label for="file"><strong>画像を選択</strong> <small>JPEG・PNG・WebP</small></label>
+<input id="file" type="file" accept="image/jpeg,image/png,image/webp">
+<div class="preview">
+<small id="empty">選択した画像がここに表示されます</small>
+<canvas id="preview" hidden aria-label="加工後のプレビュー"></canvas>
+</div>
+<small id="status" role="status"></small>
+<p id="error" role="alert"></p>
+<fieldset disabled id="editor">
+<legend>プリセット</legend>
+<div id="presets"></div>
+<div id="controls"></div>
+</fieldset>
+<button class="primary" id="save" disabled>PNGをダウンロード</button>
+</section>
+<h2>使い方</h2>
+<ol>
+<li>端末から画像を1枚選びます。</li>
+<li>プリセットを選び、プレビューを見ながらスライダーで調整します。</li>
+<li>「PNGをダウンロード」で加工した画像を保存します。</li>
+</ol>
+<h2>よくある質問</h2>
+<dl>
+<dt>元の画像に戻せますか？</dt><dd>「リセット」で6項目を初期値に戻せます。元ファイルは変更されません。</dd>
+<dt>保存すると画像は小さくなりますか？</dt><dd>プレビューは画面に合わせて表示しますが、PNGは読み込み時の縦横のピクセル数で保存します。</dd>
+<dt>画像を読み込めないときは？</dt><dd>JPEG・PNG・WebPのいずれかで、各辺8,192px以下、合計1,600万画素以下の静止画をお試しください。</dd>
+</dl>
+<aside><!-- TODO: 有料版では独自プリセットの保存と複数画像への一括適用に対応する。 -->
+<a href="#">有料版（準備中）</a>　プリセット保存・一括加工を予定しています。</aside>
+</main>
+<script>
+'use strict';
+const byId = id => document.getElementById(id);
+const file = byId('file');
+const canvas = byId('preview');
+const ctx = canvas.getContext('2d');
+const editor = byId('editor');
+const save = byId('save');
+const statusLine = byId('status');
+const error = byId('error');
+const settings = [
+  ['明るさ','brightness',200,'%'],
+  ['コントラスト','contrast',200,'%'],
+  ['彩度','saturate',200,'%'],
+  ['白黒','grayscale',100,'%'],
+  ['セピア','sepia',100,'%'],
+  ['ぼかし','blur',30,'px']
+];
+const presets = {
+  'リセット':[100,100,100,0,0,0],
+  '鮮やか':[105,115,140,0,0,0],
+  'モノクロ':[100,115,100,100,0,0],
+  'レトロ':[105,90,85,0,55,0],
+  'ソフト':[110,90,95,0,0,2]
+};
+let source = null;
+let frame = 0;
+const sliders = settings.map(([name,key,max,unit]) => {
+  const label = document.createElement('label');
+  label.htmlFor = key;
+  const input = document.createElement('input');
+  input.id = key;
+  input.type = 'range';
+  input.min = 0;
+  input.max = max;
+  input.addEventListener('input', update);
+  const output = document.createElement('output');
+  label.append(name,output);
+  const group = document.createElement("div");
+  group.append(label,input);
+  byId("controls").append(group);
+  return {input,output,key,unit};
+});
+function applyPreset(values) {
+  sliders.forEach(({input},i) => input.value = values[i]);
+  update();
+}
+for (const [name,values] of Object.entries(presets)) {
+  const button = document.createElement('button');
+  button.textContent = name;
+  button.onclick = () => applyPreset(values);
+  byId('presets').append(button);
+}
+function update() {
+  for (const {input,output,unit} of sliders) output.value = input.value + unit;
+  if (source && !frame) frame = requestAnimationFrame(render);
+}
+function render() {
+  frame = 0;
+  try {
+    ctx.clearRect(0,0,canvas.width,canvas.height);
+    ctx.filter = sliders.map(({input,key,unit}) => key + '(' + input.value + unit + ')').join(' ');
+    ctx.drawImage(source,0,0);
+    canvas.hidden = false;
+    byId('empty').hidden = true;
+    save.disabled = false;
+    error.textContent = '';
+  } catch {
+    save.disabled = true;
+    error.textContent = '加工に失敗しました。小さい画像でお試しください。';
+  }
+}
+applyPreset(presets['リセット']);
+file.onchange = async () => {
+  const selected = file.files[0];
+  cancelAnimationFrame(frame);
+  frame = 0;
+  source = null;
+  canvas.hidden = true;
+  canvas.width = 0;
+  byId('empty').hidden = false;
+  save.disabled = editor.disabled = true;
+  statusLine.textContent = error.textContent = '';
+  applyPreset(presets['リセット']);
+  if (!selected) return;
+  if (!['image/jpeg','image/png','image/webp'].includes(selected.type)) {
+    error.textContent = 'JPEG・PNG・WebPの画像を選択してください。';
+    return;
+  }
+  if (!ctx || !('filter' in ctx)) {
+    error.textContent = 'このブラウザは画像フィルターに対応していません。';
+    return;
+  }
+  file.disabled = true;
+  statusLine.textContent = '読み込み中…';
+  let url;
+  try {
+    url = URL.createObjectURL(selected);
+    const image = new Image();
+    image.src = url;
+    await image.decode();
+    const {naturalWidth:w,naturalHeight:h} = image;
+    if (!w || !h || w > 8192 || h > 8192 || w*h > 16000000) {
+      statusLine.textContent = '';
+      error.textContent = '各辺8,192px以下、合計1,600万画素以下の画像を選択してください。';
+      return;
+    }
+    canvas.width = w;
+    canvas.height = h;
+    source = image;
+    statusLine.textContent = w + ' × ' + h + ' px';
+    editor.disabled = false;
+    render();
+  } catch {
+    statusLine.textContent = '';
+    error.textContent = '画像を読み込めませんでした。別の画像を選択してください。';
+  } finally {
+    if (url) URL.revokeObjectURL(url);
+    file.disabled = false;
+  }
+};
+save.onclick = async () => {
+  if (!source || save.disabled) return;
+  if (frame) {
+    cancelAnimationFrame(frame);
+    render();
+    if (save.disabled) return;
+  }
+  file.disabled = editor.disabled = save.disabled = true;
+  error.textContent = '';
+  try {
+    const blob = await new Promise(resolve => canvas.toBlob(resolve,'image/png'));
+    if (!blob) throw new Error();
+    const link = document.createElement('a');
+    link.href = URL.createObjectURL(blob);
+    setTimeout(() => URL.revokeObjectURL(link.href),60000);
+    link.download = 'filtered.png';
+    link.click();
+  } catch {
+    error.textContent = 'PNGを作成できませんでした。画像を小さくしてお試しください。';
+  } finally {
+    file.disabled = editor.disabled = save.disabled = false;
+  }
+};
+</script>
+</body>
+</html>

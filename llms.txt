@@ -73,6 +73,9 @@
 - [メトロノーム](tools/metronome/): メトロノームをブラウザ内だけで実行。入力データは外部送信されない。
 - [BMI・標準体重計算](tools/bmi-calculator/): BMIの計算をブラウザ内だけで実行。入力データは外部送信されない。
 - [URL・メールアドレス抽出](tools/text-extract-urls/): テキストからURL抽出をブラウザ内だけで実行。入力データは外部送信されない。
+- [世界時計・時差計算](tools/world-clock/): 世界時計と時差計算をブラウザ内だけで実行。入力データは外部送信されない。
+- [画像フィルター加工](tools/image-filter/): 画像フィルター加工をブラウザ内だけで実行。画像は外部送信されない。
+- [SQL整形](tools/sql-formatter/): SQL整形をブラウザ内だけで実行。入力データは外部送信されない。
 
 ## Machine-readable index
 - [tools.json](tools.json)

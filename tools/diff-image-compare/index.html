@@ -1,0 +1,190 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src blob:; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<title>画像比較・差分表示｜ブラウザ完結・外部送信なし</title>
+<meta name="description" content="2枚の画像比較をブラウザ内だけで実行。画像は外部送信されない。">
+<meta property="og:title" content="画像比較・差分表示｜ブラウザ完結・外部送信なし">
+<meta property="og:type" content="website">
+<meta property="og:description" content="並列、スライダー、差分強調で2枚の画像を比較。ピクセル差分率、画像サイズ、容量も確認できます。">
+<meta property="og:url" content="https://idsenee.github.io/hayato-tools/tools/diff-image-compare/">
+<link rel="canonical" href="https://idsenee.github.io/hayato-tools/tools/diff-image-compare/">
+<link rel="stylesheet" href="../../assets/common.css">
+<script type="application/ld+json">
+{"@context":"https://schema.org","@type":"WebApplication","name":"画像比較・差分表示","applicationCategory":"DesignApplication","operatingSystem":"Any","offers":{"@type":"Offer","price":0,"priceCurrency":"JPY"}}
+</script>
+<style>
+.pair,nav {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+label {display:block;font-weight:bold}
+input {display:block;width:100%;margin:8px 0;accent-color:var(--accent)}
+input::file-selector-button {padding:9px;border:1px solid var(--line);border-radius:8px;background:var(--wash);color:var(--accent);cursor:pointer}
+nav {grid-template-columns:repeat(3,1fr);gap:5px;margin:16px 0}
+button {padding:9px 0;font-size:.9rem}
+[aria-pressed=true] {background:#474bd8;color:white}
+#error {color:var(--error)}
+#rate {display:block;font-weight:bold;color:var(--accent);margin-bottom:10px}
+#stage {position:relative;background:repeating-conic-gradient(#ddd 0 25%,#fff 0 50%) 0/16px 16px}
+canvas {display:block;width:100%;height:auto}
+[hidden] {display:none!important}
+#stage.slide #a {position:absolute;inset:0;clip-path:inset(0 calc(100% - var(--cut)) 0 0)}
+.slide #b {clip-path:inset(0 0 0 var(--cut))}
+.slide::after {content:"";position:absolute;left:var(--cut);top:0;bottom:0;border-left:2px solid white;box-shadow:0 0 3px black}
+#control {margin-top:12px}
+@media(max-width:540px){.files {grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<header><a href="../../">1日1ツール工房</a></header>
+<main>
+<h1>画像比較・差分表示</h1>
+<p>入力データは外部送信されません。処理はすべてあなたのブラウザ内で行われます。</p>
+<section class="card" aria-label="画像の比較">
+<div class="pair files">
+<div><label>画像 A<input type="file" accept="image/png,image/jpeg,image/webp"></label><small></small></div>
+<div><label>画像 B<input type="file" accept="image/png,image/jpeg,image/webp"></label><small></small></div>
+</div>
+<small>PNG・JPEG・WebP 対応。2枚を選ぶと自動で比較します。</small>
+<p id="error" role="alert"></p>
+<nav aria-label="表示方法">
+<button disabled aria-pressed="true">並列</button>
+<button disabled aria-pressed="false">スライダー</button>
+<button disabled aria-pressed="false">差分強調</button>
+</nav>
+<output id="rate"></output>
+<div id="stage" hidden>
+<canvas id="a" aria-label="画像 A"></canvas>
+<canvas id="b" aria-label="画像 B"></canvas>
+<canvas id="diff" aria-label="差分"></canvas>
+</div>
+<label id="control" hidden>境界位置（左 A ／ 右 B）<input type="range" value="50" disabled></label>
+<small id="legend"></small>
+</section>
+<h2>使い方</h2>
+<ol>
+<li>基準の画像 A と比較する画像 B を選びます。</li>
+<li>幅・高さ、ファイル容量、ピクセル差分率を確認します。</li>
+<li>並列で全体を見比べ、スライダーで境界を動かすか、差分強調で変更箇所を探します。</li>
+</ol>
+<h2>よくある質問</h2>
+<dl>
+<dt>差分率はどう計算しますか？</dt>
+<dd>ブラウザで描画した色（RGB）または透明度が異なる画素数を、どちらかの画像がある総画素数で割ります。圧縮による小さな違いも含みます。</dd>
+<dt>サイズが違っても比較できますか？</dt>
+<dd>左上をそろえ、拡大縮小せず比較します。片方だけにある画素はすべて差分です。両方にない余白は除きます。</dd>
+<dt>画像の大きさに制限はありますか？</dt>
+<dd>メモリ使用量を抑えるため、2枚の最大幅と最大高さを掛けて800万画素まで、各辺は8,192pxまでです。アニメーションは先頭フレームを比較します。</dd>
+</dl>
+<aside><!-- TODO: 有料版で複数ペアの一括比較と差分レポート出力に対応 -->
+<a href="#">有料版（準備中）</a></aside>
+</main>
+<script>
+'use strict';
+const byId = id => document.getElementById(id);
+const inputs = [...document.querySelectorAll('input[type=file]')];
+const buttons = [...document.querySelectorAll('button')];
+const canvases = ['a','b','diff'].map(byId);
+const stage = byId('stage');
+const slider = document.querySelector('input[type=range]');
+let revision = 0;
+
+function bounds(a,b) {
+  const width = Math.max(a.width,b.width);
+  const height = Math.max(a.height,b.height);
+  if (width > 8192 || height > 8192 || width*height > 8000000)
+    throw new Error('画像が大きすぎます。サイズを縮小してください。');
+  return {width,height};
+}
+
+// Use the first pixel buffer for the highlight mask.
+function compare(a,b,left,right) {
+  const {width,height} = bounds(a,b);
+  let changed = 0, total = 0;
+  for (let y=0; y<height; y++) {
+    for (let x=0; x<width; x++) {
+      const inA = x<a.width && y<a.height;
+      const inB = x<b.width && y<b.height;
+      if (!inA && !inB) continue;
+      total++;
+      const i = (y*width+x)*4;
+      const different = inA !== inB || left[i] !== right[i] ||
+        left[i+1] !== right[i+1] || left[i+2] !== right[i+2] || left[i+3] !== right[i+3];
+      if (different) changed++;
+      left[i] = different ? 255 : 32;
+      left[i+1] = different ? 68 : 42;
+      left[i+2] = different ? 100 : 62;
+      left[i+3] = 255;
+    }
+  }
+  return {changed,total};
+}
+
+function show(mode) {
+  buttons.forEach((button,i) => button.setAttribute('aria-pressed',i===mode));
+  stage.className = ['pair','slide','mask'][mode];
+  canvases.forEach((canvas,i) => canvas.hidden = (i===2) !== (mode===2));
+  byId('control').hidden = slider.disabled = mode!==1;
+  byId('legend').textContent = ['左 A ／ 右 B','境界の左右で画像を切り替えます。','赤は差分、紺は一致、市松模様は比較対象外です。'][mode];
+  stage.hidden = false;
+}
+function move() {
+  stage.style.setProperty('--cut',slider.value+'%');
+}
+slider.oninput = move;
+buttons.forEach((button,i) => button.onclick = () => show(i));
+
+async function update() {
+  const current = ++revision;
+  stage.hidden = byId('control').hidden = slider.disabled = true;
+  buttons.forEach(button => button.disabled = true);
+  canvases.forEach(canvas => canvas.width = 0);
+  byId('error').textContent = byId('legend').textContent = '';
+  const files = inputs.map(input => input.files[0]);
+  const info = document.querySelectorAll('.files small');
+  info.forEach(node => node.textContent = '');
+  byId('rate').textContent = files.some(Boolean) ? '読み込み中…' : '';
+  const images = [];
+  try {
+    for (const [i,file] of files.entries()) {
+      if (!file) continue;
+      if (!/^image\/(png|jpeg|webp)$/.test(file.type))
+        throw new Error('PNG・JPEG・WebP の画像を選んでください。');
+      const image = await createImageBitmap(file);
+      images[i] = image;
+      if (current !== revision) return;
+      info[i].textContent = image.width+' × '+image.height+' px ／ '+file.size.toLocaleString('ja-JP')+' バイト';
+      bounds(image,image);
+    }
+    byId('rate').textContent = '';
+    if (!images[0] || !images[1]) return;
+    const {width,height} = bounds(...images);
+    const contexts = canvases.map(canvas => {
+      canvas.width = width;
+      canvas.height = height;
+      return canvas.getContext('2d');
+    });
+    const [a,b] = images.map((image,i) => {
+      contexts[i].drawImage(image,0,0);
+      return contexts[i].getImageData(0,0,width,height);
+    });
+    const {changed,total} = compare(...images,a.data,b.data);
+    contexts[2].putImageData(a,0,0);
+    const rate = (100*changed/total).toFixed(2);
+    byId('rate').textContent = 'ピクセル差分率 '+rate+'%（'+changed.toLocaleString('ja-JP')+' / '+total.toLocaleString('ja-JP')+' 画素）';
+    buttons.forEach(button => button.disabled = false);
+    slider.value = 50;
+    move();
+    show(0);
+  } catch (error) {
+    if (current !== revision) return;
+    byId('rate').textContent = '';
+    byId('error').textContent = error.constructor === Error ? error.message : '画像を読み込めません。ファイル形式やサイズを確認してください。';
+  } finally {
+    images.forEach(image => image.close());
+  }
+}
+inputs.forEach(input => input.onchange = update);
+</script>
+</body>
+</html>

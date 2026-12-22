@@ -1,0 +1,229 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src blob:; base-uri 'none'; form-action 'none'">
+<title>ファビコン生成ツール｜ブラウザ完結・外部送信なし</title>
+<meta name="description" content="ファビコン生成をブラウザ内だけで実行。画像は外部送信されない。">
+<meta property="og:title" content="ファビコン生成ツール｜ブラウザ完結・外部送信なし">
+<meta property="og:type" content="website">
+<meta property="og:description" content="画像や文字・絵文字から6サイズのPNGとHTMLタグを一括生成できます。">
+<meta property="og:url" content="https://idsenee.github.io/hayato-tools/tools/favicon-generator/">
+<link rel="canonical" href="https://idsenee.github.io/hayato-tools/tools/favicon-generator/">
+<link rel="stylesheet" href="../../assets/common.css">
+<script type="application/ld+json">
+{"@context":"https://schema.org","@type":"WebApplication","name":"ファビコン生成","applicationCategory":"DesignApplication","operatingSystem":"Any","offers":{"@type":"Offer","price":0,"priceCurrency":"JPY"}}
+</script>
+<style>
+.editor {display:grid;grid-template-columns:1fr 180px;gap:20px;align-items:center}
+.editor>div {min-width:0}
+fieldset {border:none;padding:0;margin:0 0 14px}
+legend {font-weight:bold;margin-bottom:6px}
+label {margin-right:10px}
+input,textarea {font:inherit;accent-color:#474bd8}
+input[type=text],input[type=file],textarea {width:100%;padding:10px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:inherit}
+input[type=color] {vertical-align:middle;width:48px;height:36px;cursor:pointer}
+.colors {display:flex;flex-wrap:wrap;gap:10px;margin:16px 0}
+figure {margin:0;background:var(--wash);border-radius:14px;padding:16px;text-align:center}
+canvas {display:block;margin:auto;max-width:100%;height:auto}
+figcaption {font-size:.85rem;margin-top:8px}
+#error {color:var(--error)}
+#downloads {display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:14px 0 22px}
+#downloads button {padding:10px 2px}
+textarea {font:14px/1.6 monospace;margin:10px 0}
+@media(max-width:580px){
+.editor {grid-template-columns:100%}
+#downloads {grid-template-columns:repeat(2,1fr)}
+}
+</style>
+</head>
+<body>
+<header><a href="../../">1日1ツール工房</a></header>
+<main>
+<h1>ファビコン生成</h1>
+<p>入力データは外部送信されません。処理はすべてあなたのブラウザ内で行われます。</p>
+<section class="card">
+<div class="editor">
+<div>
+<fieldset>
+<legend>素材を選択</legend>
+<label><input type="radio" name="mode" checked> 文字・絵文字</label>
+<label><input type="radio" name="mode" id="photo"> 画像</label>
+</fieldset>
+<input id="letters" type="text" aria-label="文字・絵文字" maxlength="32" placeholder="例：A、星、🌱">
+<div id="upload" hidden>
+<input id="file" type="file" aria-label="画像を選択" accept="image/png,image/jpeg,image/webp">
+<small>PNG・JPEG・WebP（10 MBまで）</small>
+</div>
+<div class="colors">
+<label>背景色 <input type="color" id="bg" value="#474bd8"></label>
+<label id="foreground">文字色 <input type="color" id="fg" value="#ffffff"></label>
+</div>
+<button class="primary" id="generate" disabled>6サイズを一括生成</button>
+</div>
+<figure><canvas id="preview" width="512" height="512" aria-label="生成画像のプレビュー"></canvas><figcaption>プレビュー</figcaption></figure>
+</div>
+<p role="alert" id="error"></p>
+</section>
+<section class="card">
+<h2>PNGをダウンロード</h2>
+<div id="downloads"></div>
+<h2><label for="tags">HTMLタグ</label></h2>
+<textarea id="tags" readonly rows="6" placeholder="生成するとここにタグが表示されます"></textarea>
+<button id="copy" disabled>タグをコピー</button>
+<span id="status" role="status"></span>
+</section>
+<h2>使い方</h2>
+<ol>
+<li>文字・絵文字を入力するか画像を選び、背景色を決めます。</li>
+<li>「6サイズを一括生成」を押し、プレビューを確認して各PNGを保存します。</li>
+<li>PNGをHTMLと同じフォルダに置き、コピーしたタグを &lt;head&gt; 内に貼ります。</li>
+</ol>
+<h2>よくある質問</h2>
+<dl>
+<dt>どのサイズを使いますか？</dt>
+<dd>ブラウザのタブには16・32・48px、Apple端末のホーム画面には180px、Webアプリのアイコンには192・512pxが目安です。</dd>
+<dt>横長の画像は切れますか？</dt>
+<dd>縦横比を保って中央に配置し、余白と透明部分には背景色を使います。</dd>
+<dt>絵文字にも文字色が反映されますか？</dt>
+<dd>カラー絵文字は端末のフォントにより、元の色で描画されることがあります。</dd>
+</dl>
+<aside><!-- TODO: 有料版で複数デザインのZIP一括保存に対応 -->
+<a href="#">有料版（準備中）</a></aside>
+</main>
+<script>
+'use strict';
+const byId = id => document.getElementById(id);
+const sizes = [16,32,48,180,192,512];
+const photo = byId('photo'), letters = byId('letters'), file = byId('file');
+const generate = byId('generate'), preview = byId('preview'), tags = byId('tags');
+const copy = byId('copy'), statusLine = byId('status'), error = byId('error');
+const outputs = new Map();
+let revision = 0;
+
+function filename(size) {
+  return 'favicon-' + size + '.png';
+}
+
+function makeTags() {
+  return sizes.map(size => {
+    const rel = size === 180 ? 'apple-touch-icon' : 'icon';
+    return `<link rel="${rel}" type="image/png" sizes="${size}x${size}" href="${filename(size)}">`;
+  }).join('\n');
+}
+
+function render(canvas, image, text) {
+  const size = canvas.width;
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = byId('bg').value;
+  ctx.fillRect(0,0,size,size);
+  if (image) {
+    const scale = size / Math.max(image.width,image.height);
+    const w = image.width * scale, h = image.height * scale;
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(image,(size-w)/2,(size-h)/2,w,h);
+  } else if (text) {
+    ctx.fillStyle = byId('fg').value;
+    ctx.font = 'bold 400px sans-serif';
+    const m = ctx.measureText(text);
+    const width = m.actualBoundingBoxLeft + m.actualBoundingBoxRight;
+    const height = m.actualBoundingBoxAscent + m.actualBoundingBoxDescent;
+    if (!(width && height)) throw new Error();
+    const scale = size * .76 / Math.max(width,height);
+    ctx.save();
+    ctx.translate(size/2,size/2);
+    ctx.scale(scale,scale);
+    ctx.fillText(text,(m.actualBoundingBoxLeft-m.actualBoundingBoxRight)/2,
+      (m.actualBoundingBoxAscent-m.actualBoundingBoxDescent)/2);
+    ctx.restore();
+  }
+}
+
+for (const size of sizes) {
+  const button = document.createElement('button');
+  button.textContent = size + ' px ↓';
+  button.disabled = true;
+  button.onclick = () => {
+    const link = document.createElement('a');
+    link.download = filename(size);
+    link.href = outputs.get(size);
+    link.click();
+  };
+  byId('downloads').append(button);
+}
+
+function invalidate() {
+  revision++;
+  outputs.clear();
+  for (const button of byId('downloads').children) button.disabled = true;
+  tags.value = statusLine.textContent = error.textContent = '';
+  copy.disabled = true;
+  letters.hidden = byId('foreground').hidden = photo.checked;
+  byId('upload').hidden = !photo.checked;
+  const selected = file.files[0];
+  generate.disabled = photo.checked ? !selected : !letters.value.trim();
+  if (photo.checked && selected &&
+      (!['image/png','image/jpeg','image/webp'].includes(selected.type) || selected.size > 10000000)) {
+    error.textContent = '10 MB以下のPNG・JPEG・WebPを選択してください。';
+    generate.disabled = true;
+  }
+  preview.getContext('2d').clearRect(0,0,512,512);
+  if (!photo.checked) {
+    try { render(preview,null,letters.value.trim()); }
+    catch {
+      generate.disabled = true;
+      error.textContent = '表示できる文字を入力してください。';
+    }
+  }
+}
+
+document.querySelectorAll('input').forEach(input => input.addEventListener('input',invalidate));
+invalidate();
+
+generate.onclick = async () => {
+  invalidate();
+  if (generate.disabled) return;
+  const current = revision;
+  generate.disabled = true;
+  let image;
+  try {
+    if (photo.checked) image = await createImageBitmap(file.files[0]);
+    if (current !== revision) return;
+    render(preview,image,letters.value.trim());
+    for (const size of sizes) {
+      const canvas = document.createElement('canvas');
+      canvas.width = canvas.height = size;
+      const ctx = canvas.getContext('2d');
+      ctx.imageSmoothingQuality = 'high';
+      ctx.drawImage(preview,0,0,size,size);
+      const png = canvas.toDataURL('image/png');
+      if (!png.startsWith('data:image/png;')) throw new Error();
+      outputs.set(size,png);
+    }
+    tags.value = makeTags();
+    for (const button of byId('downloads').children) button.disabled = false;
+    copy.disabled = false;
+    statusLine.textContent = '6サイズを生成しました。';
+  } catch {
+    if (current === revision) error.textContent = '生成できませんでした。画像や文字を変更してお試しください。';
+  } finally {
+    image?.close();
+    if (current === revision) generate.disabled = false;
+  }
+};
+
+copy.onclick = async () => {
+  const current = revision;
+  try {
+    await navigator.clipboard.writeText(tags.value);
+    if (current === revision) statusLine.textContent = 'コピーしました。';
+  } catch {
+    if (current !== revision) return;
+    tags.select();
+    statusLine.textContent = '選択したタグを手動でコピーしてください。';
+  }
+};
+</script>
+</body>
+</html>

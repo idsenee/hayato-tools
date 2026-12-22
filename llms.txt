@@ -41,6 +41,10 @@
 - [SVG最適化・プレビュー](tools/svg-optimizer/): SVGの最適化とプレビューをブラウザ内だけで実行。入力データは外部送信されない。
 - [複利・積立計算](tools/compound-interest-calculator/): 複利と積立の計算をブラウザ内だけで実行。入力データは外部送信されない。
 - [OGP・メタタグ生成/確認](tools/ogp-checker/): OGPタグの生成と確認をブラウザ内だけで実行。入力データは外部送信されない。
+- [ファビコン生成](tools/favicon-generator/): ファビコン生成をブラウザ内だけで実行。画像は外部送信されない。
+- [画像比較・差分表示](tools/diff-image-compare/): 2枚の画像比較をブラウザ内だけで実行。画像は外部送信されない。
+- [勤務時間・残業計算](tools/work-hours-calculator/): 勤務時間と残業代の計算をブラウザ内だけで実行。入力データは外部送信されない。
+- [HTMLエンティティ変換](tools/html-entity-converter/): HTMLエンティティ変換をブラウザ内だけで実行。入力データは外部送信されない。
 
 ## Machine-readable index
 - [tools.json](tools.json)

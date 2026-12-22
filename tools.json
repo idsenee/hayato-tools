@@ -508,6 +508,58 @@
       "free": true,
       "paidEdition": "planned",
       "updated": "2026-12-22"
+    },
+    {
+      "slug": "favicon-generator",
+      "name": "ファビコン生成",
+      "category": "画像",
+      "description": "ファビコン生成をブラウザ内だけで実行。画像は外部送信されない。",
+      "path": "tools/favicon-generator/",
+      "input": ["text/plain"],
+      "output": ["text/plain"],
+      "localOnly": true,
+      "free": true,
+      "paidEdition": "planned",
+      "updated": "2026-12-22"
+    },
+    {
+      "slug": "diff-image-compare",
+      "name": "画像比較・差分表示",
+      "category": "画像",
+      "description": "2枚の画像比較をブラウザ内だけで実行。画像は外部送信されない。",
+      "path": "tools/diff-image-compare/",
+      "input": ["text/plain"],
+      "output": ["text/plain"],
+      "localOnly": true,
+      "free": true,
+      "paidEdition": "planned",
+      "updated": "2026-12-22"
+    },
+    {
+      "slug": "work-hours-calculator",
+      "name": "勤務時間・残業計算",
+      "category": "ビジネス計算",
+      "description": "勤務時間と残業代の計算をブラウザ内だけで実行。入力データは外部送信されない。",
+      "path": "tools/work-hours-calculator/",
+      "input": ["text/plain"],
+      "output": ["text/plain"],
+      "localOnly": true,
+      "free": true,
+      "paidEdition": "planned",
+      "updated": "2026-12-22"
+    },
+    {
+      "slug": "html-entity-converter",
+      "name": "HTMLエンティティ変換",
+      "category": "開発",
+      "description": "HTMLエンティティ変換をブラウザ内だけで実行。入力データは外部送信されない。",
+      "path": "tools/html-entity-converter/",
+      "input": ["text/plain"],
+      "output": ["text/plain"],
+      "localOnly": true,
+      "free": true,
+      "paidEdition": "planned",
+      "updated": "2026-12-22"
     }
   ]
 }

@@ -1,0 +1,207 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>勤務時間・残業計算ツール｜ブラウザ完結・外部送信なし</title>
+<meta name="description" content="勤務時間と残業代の計算をブラウザ内だけで実行。入力データは外部送信されない。">
+<meta property="og:title" content="勤務時間・残業計算ツール｜ブラウザ完結・外部送信なし">
+<meta property="og:type" content="website">
+<meta property="og:description" content="勤務時間と残業代の計算をブラウザ内だけで実行。入力データは外部送信されない。">
+<meta property="og:url" content="https://idsenee.github.io/hayato-tools/tools/work-hours-calculator/">
+<link rel="stylesheet" href="../../assets/common.css">
+<script type="application/ld+json">
+{"@context":"https://schema.org","@type":"WebApplication","name":"勤務時間・残業計算ツール","applicationCategory":"BusinessApplication","operatingSystem":"Any","offers":{"@type":"Offer","price":0,"priceCurrency":"JPY"}}
+</script>
+<style>
+.fields,.summary {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:14px 0}
+input,select {width:100%;min-width:0;padding:7px 4px;font:inherit;color:inherit;background:var(--bg);border:1px solid var(--line);border-radius:8px}
+table {width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+td,th {padding:8px 3px;border-bottom:1px solid var(--line);text-align:center}
+th,td:last-child {font-size:.88rem}
+td label span {display:none}
+td button {padding:6px}
+.actions {display:flex;flex-wrap:wrap;gap:10px;margin-top:16px}
+#error {color:var(--error);margin-top:10px}
+.summary {background:var(--wash);padding:16px;border-radius:12px}
+strong {display:block;font-size:1.1rem}
+#pay {color:var(--accent);font-size:1.35rem}
+[hidden] {display:none}
+@media(max-width:740px){
+ table,tbody,td,td label span {display:block}
+ thead {display:none}
+ tr {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;border-top:1px solid var(--line);padding:14px 0}
+ td {text-align:left;padding:0;border:none;min-width:0}
+ td:last-child {grid-column:1/-1}
+ input,select {appearance:none;height:44px}
+ select {appearance:auto}
+}
+@media(max-width:420px){.fields {grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<header><a href="../../">1日1ツール工房</a></header>
+<main>
+<h1>勤務時間・残業計算</h1>
+<p>入力データは外部送信されません。処理はすべてあなたのブラウザ内で行われます。</p>
+<section class="card">
+<h2>勤務記録</h2>
+<div class="fields">
+<label>対象月<input id="month" type="month" required></label>
+<label>時給（円・任意）<input id="rate" type="number" min="0" max="1000000" placeholder="例 1200"></label>
+</div>
+<table aria-label="日別の勤務記録">
+<thead><tr><th>日</th><th>区分</th><th>出勤</th><th>退勤</th><th>休憩（分）</th><th>操作</th><th>実働 / 残業</th></tr></thead>
+<tbody id="rows"></tbody>
+</table>
+<template id="shift">
+<tr>
+<td><label><span>日</span><input type="number" min="1" max="31" required></label></td>
+<td><label><span>区分</span><select><option value="normal">通常</option><option value="holiday">休日</option></select></label></td>
+<td><label><span>出勤</span><input type="time" required></label></td>
+<td><label><span>退勤</span><input type="time" required></label></td>
+<td><label><span>休憩（分）</span><input type="number" value="0" min="0" max="1439" required></label></td>
+<td><button>削除</button></td>
+<td>—</td>
+</tr>
+</template>
+<div class="actions"><button id="add">＋ 日を追加</button><button class="primary" id="calculate" disabled>月合計を計算</button></div>
+<p id="error" role="alert"></p>
+<small>退勤が出勤より早い場合は翌日扱いです。休憩は深夜以外の時間から先に引きます。</small>
+</section>
+<div aria-live="polite">
+<section id="result" class="card" hidden>
+<h2 id="period"></h2>
+<div class="summary">
+<div>実働<strong id="worked"></strong></div>
+<div>給与概算<strong id="pay"></strong></div>
+<div>残業（＋25%）<strong id="extra"></strong></div>
+<div>深夜（＋25%）<strong id="night"></strong></div>
+<div>休日（＋35%）<strong id="holiday"></strong></div>
+<div>基本給（全実働分）<strong id="base"></strong></div>
+</div>
+<p id="breakdown"></p>
+</section>
+</div>
+<p>このツールは計算補助です。労務上の判断や支給額を確定するものではありません。</p>
+<h2>使い方</h2>
+<ol>
+<li>対象月を選び、給与も計算する場合は時給を入力します。</li>
+<li>日・区分・出退勤時刻・休憩分を入力し、「＋ 日を追加」で勤務日を増やします。</li>
+<li>「月合計を計算」を押し、日別の実働と残業、月の合計を確認します。</li>
+</ol>
+<h2>よくある質問</h2>
+<dl>
+<dt>月末の夜勤はどの月に入りますか？</dt>
+<dd>翌月分も含めて出勤月に集計します。1日1勤務で、区分は退勤まで共通です。</dd>
+<dt>割増はどのように計算しますか？</dt>
+<dd>通常日は実働8時間を超えた分に25%、休日指定日は実働全体に35%を加算します。休日に残業分は加算しません。22時から翌5時の実働にはどちらの区分でもさらに25%を加算します。</dd>
+<dt>給与明細と金額が異なるのはなぜですか？</dt>
+<dd>週単位の残業、月60時間超の追加割増、税金・保険料などは考慮していません。月の合計と各内訳はそれぞれ円単位で四捨五入します。</dd>
+</dl>
+</main>
+<aside><!-- TODO: 有料版で勤務表のCSV一括入出力を追加 -->
+<a href="#">有料版（準備中）</a>　勤務表のCSV一括入出力</aside>
+<script>
+'use strict';
+const byId = id => document.getElementById(id);
+const rows = byId('rows');
+const month = byId('month');
+const rate = byId('rate');
+const calculate = byId('calculate');
+const now = new Date();
+month.value = now.getFullYear() + '-' + String(now.getMonth()+1).padStart(2,'0');
+
+function minutes(time) {
+  const [h,m] = time.split(':').map(Number);
+  return h*60+m;
+}
+
+function shift(start, finish, rest, holiday) {
+  if (finish === start) throw Error('出勤と退勤は異なる時刻にしてください。');
+  if (finish < start) finish += 1440;
+  const worked = finish-start-rest;
+  if (worked <= 0) throw Error('休憩は勤務時間より短くしてください。');
+  const overlap = (a,b) => Math.max(0, Math.min(finish,b)-Math.max(start,a));
+  const night = overlap(0,300)+overlap(1320,1740)+overlap(2760,2880);
+  return {worked, extra:holiday ? 0 : Math.max(0,worked-480),
+    night:Math.min(worked,night), holiday:holiday ? worked : 0};
+}
+
+function duration(value) {
+  return Math.floor(value/60)+'時間'+value%60+'分';
+}
+
+function validate() {
+  byId('result').hidden = true;
+  calculate.disabled = true;
+  byId('error').textContent = '';
+  const days = new Set();
+  const shifts = [];
+  for (const row of rows.children) row.lastElementChild.textContent = '—';
+  try {
+    if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month.value) || !month.validity.valid)
+      throw Error('対象月を指定してください（例 2026-12）。');
+    if (!rate.validity.valid) throw Error('時給は0〜1000000円の整数で入力してください。');
+    const [year,m] = month.value.split('-').map(Number);
+    const last = new Date(year,m,0).getDate();
+    for (const row of rows.children) {
+      const [day,kind,start,end,rest] = row.querySelectorAll('input,select');
+      const n = Number(day.value);
+      if (!day.validity.valid || n>last) throw Error('対象月にある日を入力してください。');
+      if (days.has(n)) throw Error(n+'日が重複しています。');
+      days.add(n);
+      if (start.validity.badInput || end.validity.badInput) throw Error('時刻を確認してください。');
+      if (!rest.validity.valid) throw Error('休憩は0〜1439分の整数で入力してください。');
+      if (!start.value || !end.value) continue;
+      shifts.push(shift(minutes(start.value),minutes(end.value),Number(rest.value),kind.value==='holiday'));
+    }
+    calculate.disabled = !shifts.length || shifts.length !== rows.children.length;
+    if (calculate.disabled && rows.children.length>1) byId('error').textContent='全行の出退勤を入力するか、不要な行を削除してください。';
+    return shifts;
+  } catch (error) {
+    byId('error').textContent = (days.size ? '入力を確認してください。 ' : '') + error.message;
+  }
+}
+
+function addRow() {
+  const row = byId('shift').content.firstElementChild.cloneNode(true);
+  const previous = rows.lastElementChild;
+  row.querySelector('input').value = previous ? Number(previous.querySelector('input').value)%31+1 : 1;
+  row.querySelector('button').onclick = () => {
+    row.remove();
+    if (!rows.children.length) addRow();
+    else validate();
+  };
+  rows.append(row);
+  validate();
+}
+byId('add').onclick = addRow;
+document.addEventListener('input',validate);
+calculate.onclick = () => {
+  const shifts = validate();
+  if (calculate.disabled) return;
+  const total = {worked:0,extra:0,night:0,holiday:0};
+  shifts.forEach((s,i) => {
+    rows.children[i].lastElementChild.textContent = duration(s.worked)+' / '+duration(s.extra);
+    for (const key of Object.keys(total)) total[key] += s[key];
+  });
+  byId('period').textContent = month.value+' の合計（'+shifts.length+'日）';
+  for (const key of Object.keys(total)) byId(key).textContent = duration(total[key]);
+  const yen = units => Math.round(units*Number(rate.value)/6000).toLocaleString('ja-JP')+'円';
+  const base = total.worked*100;
+  const extra = total.extra*25;
+  const night = total.night*25;
+  const holiday = total.holiday*35;
+  byId('base').textContent = rate.value ? yen(base) : '—';
+  byId('pay').textContent = rate.value ? yen(base+extra+night+holiday) : '—';
+  byId('breakdown').textContent = rate.value
+    ? '割増額　残業 '+yen(extra)+'　深夜 '+yen(night)+'　休日 '+yen(holiday)
+    : '時給を入力すると給与概算も表示できます。';
+  byId('result').hidden = false;
+};
+addRow();
+</script>
+</body>
+</html>

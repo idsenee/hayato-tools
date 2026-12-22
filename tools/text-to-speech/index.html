@@ -1,0 +1,173 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>音声読み上げツール｜ブラウザ完結・外部送信なし</title>
+<meta name="description" content="テキスト音声読み上げをブラウザ内だけで実行。入力データは外部送信されない。">
+<meta property="og:title" content="音声読み上げツール｜ブラウザ完結・外部送信なし">
+<meta property="og:type" content="website">
+<meta property="og:description" content="テキスト音声読み上げをブラウザ内だけで実行。入力データは外部送信されない。">
+<meta property="og:url" content="https://idsenee.github.io/hayato-tools/tools/text-to-speech/">
+<link rel="stylesheet" href="../../assets/common.css">
+<script type="application/ld+json">
+{"@context":"https://schema.org","@type":"WebApplication","name":"音声読み上げツール","applicationCategory":"UtilitiesApplication","operatingSystem":"Any","offers":{"@type":"Offer","price":0,"priceCurrency":"JPY"}}
+</script>
+<style>
+textarea,select {display:block;width:100%;font:inherit;color:inherit;background:var(--paper);border:1px solid var(--line);border-radius:10px;padding:10px;margin:5px 0 16px}
+textarea {resize:vertical}
+label {font-weight:600}
+output {float:right;color:var(--accent);font-variant-numeric:tabular-nums}
+.row {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+input {display:block;width:100%;margin:0;height:40px;accent-color:var(--accent)}
+#status {margin-top:12px;font-size:.92rem}
+#status.error {color:var(--error)}
+@media(max-width:480px){.settings {grid-template-columns:1fr;gap:0}}
+</style>
+</head>
+<body>
+<header><a href="../../">1日1ツール工房</a></header>
+<main>
+<h1>音声読み上げツール</h1>
+<p>入力データは外部送信されません。処理はすべてあなたのブラウザ内で行われます。</p>
+<section class="card" aria-label="読み上げ設定">
+<output id="count" for="text">0文字</output>
+<label for="text">読み上げる文章</label>
+<textarea id="text" rows="5" placeholder="ここに文章を入力または貼り付けてください"></textarea>
+<label for="voice">音声（端末内のみ）</label>
+<select id="voice" disabled></select>
+<div class="row settings">
+<div><output id="speedValue" for="speed">1.0倍</output><label for="speed">速度</label>
+<input type="range" id="speed" min="0.5" max="2" step="0.1" value="1"></div>
+<div><output id="pitchValue" for="pitch">1.0</output><label for="pitch">ピッチ（声の高さ）</label>
+<input type="range" id="pitch" min="0" max="2" step="0.1" value="1"></div>
+</div>
+<div class="row">
+<button class="primary" id="play" disabled>▶ 再生</button>
+<button id="stop" disabled>■ 停止</button>
+</div>
+<p role="status" id="status">音声を確認しています…</p>
+</section>
+<small>Web Speech API の対応状況や利用できる音声、速度・ピッチの調整範囲はブラウザや端末によって異なります。</small>
+<h2>使い方</h2>
+<ol>
+<li>読み上げたい文章を入力します。</li>
+<li>文章の言語に合う音声を選び、速度とピッチを調整します。</li>
+<li>「再生」で聞きます。途中で終えるには「停止」を押します。</li>
+</ol>
+<h2>よくある質問</h2>
+<dl>
+<dt>音声が一覧に出ないのはなぜですか？</dt>
+<dd>外部送信を避けるため、端末内で使える音声だけを表示します。端末の設定で必要な言語の音声を追加してから再読み込みしてください。</dd>
+<dt>再生中に文章や設定を変えられますか？</dt>
+<dd>変更は次の再生から反映されます。すぐに聞き直すには一度停止してください。</dd>
+<dt>長い文章が途中で止まるときは？</dt>
+<dd>ブラウザによっては長文を読み切れないことがあります。段落ごとに分けて再生してください。</dd>
+</dl>
+<aside>
+<a href="#">有料版（準備中）</a>
+<!-- TODO 有料版では段落ごとに異なる音声を指定できるようにする。 -->
+</aside>
+</main>
+<script>
+'use strict';
+const byId = id => document.getElementById(id);
+const text = byId('text'), voice = byId('voice');
+const play = byId('play'), stop = byId('stop'), statusLine = byId('status');
+const speed = byId('speed'), pitch = byId('pitch');
+const synth = window.speechSynthesis;
+let voices = [], current = null;
+
+function update() {
+  byId('count').value = Array.from(text.value).length + '文字';
+  play.disabled = !!current || !text.value.trim() || !voices[voice.selectedIndex];
+  stop.disabled = !current;
+}
+
+function show(message, error = false) {
+  statusLine.textContent = message;
+  statusLine.classList.toggle('error', error);
+  update();
+}
+
+function ready() {
+  if (!voices.length) {
+    show('端末内の音声が見つかりません。音声の追加後に再読み込みしてください。', true);
+  } else {
+    show(text.value.trim() ? '再生できます。' : '文章を入力してください。');
+  }
+}
+
+function loadVoices() {
+  const previous = voice.value;
+  try {
+    voices = synth.getVoices().filter(v => v.localService === true);
+  } catch {
+    voices = [];
+  }
+  voice.replaceChildren(...voices.map(v => new Option(v.name + '（' + v.lang + '）', v.voiceURI)));
+  voice.disabled = !voices.length;
+  const selected = voices.find(v => v.voiceURI === previous)
+    || voices.find(v => /^ja(-|$)/i.test(v.lang)) || voices[0];
+  if (selected) voice.value = selected.voiceURI;
+  if (!current) ready();
+}
+
+function finish(item, message, error = false) {
+  if (current !== item) return;
+  current = null;
+  if (!voices.length) ready();
+  else show(message, error);
+}
+
+play.onclick = () => {
+  const selected = voices[voice.selectedIndex];
+  if (current || !text.value.trim() || !selected) return;
+  try {
+    const item = new SpeechSynthesisUtterance(text.value);
+    item.voice = selected;
+    item.lang = selected.lang;
+    item.rate = Number(speed.value);
+    item.pitch = Number(pitch.value);
+    item.onend = () => finish(item, '読み上げが終わりました。');
+    item.onerror = () => finish(item, '読み上げに失敗しました。音声を変更するか、文章を短くしてください。', true);
+    current = item;
+    show('読み上げ中…');
+    synth.speak(item);
+  } catch {
+    current = null;
+    show('再生できませんでした。ブラウザの音声設定を確認してください。', true);
+  }
+};
+
+stop.onclick = () => {
+  if (!current) return;
+  const item = current;
+  current = null;
+  try {
+    synth.cancel();
+    if (voices.length) show('停止しました。');
+    else ready();
+  } catch {
+    current = item;
+    show('停止できませんでした。もう一度停止してください。', true);
+  }
+};
+
+text.oninput = () => {
+  if (!current && voices.length) ready();
+  else update();
+};
+speed.oninput = () => byId('speedValue').value = Number(speed.value).toFixed(1) + '倍';
+pitch.oninput = () => byId('pitchValue').value = Number(pitch.value).toFixed(1);
+window.addEventListener('pagehide', () => stop.onclick());
+if (synth && window.SpeechSynthesisUtterance) {
+  synth.addEventListener('voiceschanged', loadVoices);
+  loadVoices();
+} else {
+  show('このブラウザでは読み上げを利用できません。対応ブラウザをお試しください。', true);
+}
+</script>
+</body>
+</html>

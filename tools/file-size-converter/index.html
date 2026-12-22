@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>ファイルサイズ変換ツール｜ブラウザ完結・外部送信なし</title>
+<meta name="description" content="データ量の単位変換をブラウザ内だけで実行。入力データは外部送信されない。">
+<meta property="og:title" content="ファイルサイズ変換ツール｜ブラウザ完結・外部送信なし">
+<meta property="og:type" content="website">
+<meta property="og:description" content="データ量の単位変換をブラウザ内だけで実行。入力データは外部送信されない。">
+<meta property="og:url" content="https://idsenee.github.io/hayato-tools/tools/file-size-converter/">
+<link rel="stylesheet" href="../../assets/common.css">
+<script type="application/ld+json">
+{"@context":"https://schema.org","@type":"WebApplication","name":"ファイルサイズ・データ量変換","applicationCategory":"UtilitiesApplication","operatingSystem":"Any","offers":{"@type":"Offer","price":0,"priceCurrency":"JPY"}}
+</script>
+<style>
+.fields {display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:12px}
+label {font-weight:600;min-width:0}
+select,input {width:100%;font:inherit;color:inherit;background:var(--paper);border:1px solid var(--line);border-radius:10px;padding:10px;margin:5px 0}
+.entry {display:grid;grid-template-columns:1fr 100px;gap:10px;align-items:end}
+input {min-width:0}
+#error {color:var(--error)}
+#results {margin:16px 0;font-variant-numeric:tabular-nums}
+#results div {display:flex;justify-content:space-between;gap:12px;padding:8px 12px;border-bottom:1px solid var(--line)}
+#results dd {margin:0;color:inherit;text-align:right;overflow-wrap:anywhere}
+#results .source {background:var(--wash);color:var(--accent);font-weight:bold;border-radius:8px}
+.primary {width:100%}
+#notice {text-align:center}
+@media(max-width:560px){.fields {grid-template-columns:1fr} h1 {font-size:1.4rem}}
+</style>
+</head>
+<body>
+<header><a href="../../">1日1ツール工房</a></header>
+<main>
+<h1>ファイルサイズ変換ツール</h1>
+<p>入力データは外部送信されません。処理はすべてあなたのブラウザ内で行われます。</p>
+<section class="card" aria-label="データ量と転送時間の計算">
+<div class="fields">
+<div class="entry">
+<label>データ量<input id="amount" inputmode="decimal" placeholder="例 1.5" autocomplete="off"></label>
+<label>単位<select id="unit">
+<option>bit</option><option>B</option><option>KB</option><option selected>MB</option><option>GB</option><option>TB</option>
+</select></label>
+</div>
+<label>換算基準<select id="base">
+<option value="1000">1000系（1 KB = 1000 B）</option>
+<option value="1024">1024系（1 KB = 1024 B）</option>
+</select></label>
+</div>
+<label>回線速度（Mbps・任意）<input id="speed" inputmode="decimal" placeholder="例 100" autocomplete="off"></label>
+<small>1 Mbps は毎秒100万ビットです。転送時間は理論値です。</small>
+<div id="error" role="alert"></div>
+<dl id="results" aria-live="polite"></dl>
+<button class="primary" id="copy" disabled>結果をコピー</button>
+<div id="notice" role="status"></div>
+</section>
+<h2>使い方</h2>
+<ol>
+<li>データ量を入力し、元の単位を選びます。</li>
+<li>1000系か1024系を選び、各単位の値を確認します。</li>
+<li>転送時間も調べる場合は回線速度を入力し、必要に応じて「結果をコピー」を押します。</li>
+</ol>
+<h2>よくある質問</h2>
+<dl>
+<dt>1000系と1024系はどう使い分けますか？</dt>
+<dd>ストレージの表示容量には通常1000系を使います。1 KiB が1024 B のように表記されている場合は1024系を選んでください。このツールではどちらも KB、MB、GB、TB と表示します。</dd>
+<dt>ビットとバイトの違いは？</dt>
+<dd>1バイト（B）は8ビット（bit）です。例えば8 Mbpsで転送できる量は、1000系で毎秒1 MBです。</dd>
+<dt>実際の転送にもっと時間がかかるのはなぜですか？</dt>
+<dd>計算では入力した速度が続くと仮定しています。実際には回線の混雑や通信に必要な追加データの影響があります。</dd>
+</dl>
+<aside><!-- TODO: 有料版では複数ファイルの転送時間を一括計算してCSV出力する。 -->
+<a href="#">有料版（準備中）</a></aside>
+</main>
+<script>
+'use strict';
+const get = id => document.getElementById(id);
+const copy = get('copy');
+const results = get('results');
+const notice = get('notice');
+
+function decimal(raw) {
+  const s = raw.normalize('NFKC').trim();
+  if (!/^(?:\d+\.?\d*|\.\d+)$/.test(s)) return NaN;
+  const value = Number(s);
+  return Number.isFinite(value) && (value || !/[1-9]/.test(s)) ? value : NaN;
+}
+
+function convert(amount, unit, base, speed) {
+  const factors = {bit:1/8, B:1, KB:base, MB:base**2, GB:base**3, TB:base**4};
+  const bytes = amount * factors[unit];
+  const rows = Object.entries(factors).map(([name, factor]) => [name, bytes / factor]);
+  if (speed !== null) rows.push(['転送時間', bytes * 8 / 1e6 / speed]);
+  if (rows.some(([,n]) => !Number.isFinite(n) || (amount && !n))) {
+    throw new RangeError('計算できる範囲を超えています。入力値を変更してください。');
+  }
+  return rows;
+}
+
+function render() {
+  results.replaceChildren();
+  notice.textContent = '';
+  copy.disabled = true;
+  const raw = get('amount').value.trim();
+  const amount = decimal(raw);
+  const rate = get('speed').value.trim();
+  const speed = rate ? decimal(rate) : null;
+  const error = get('error');
+  error.textContent = raw && !(amount >= 0) ? 'データ量は0以上の数値で入力してください。'
+    : rate && !(speed > 0) ? '回線速度は0より大きい数値で入力してください。' : '';
+  if (!raw || error.textContent) return;
+  const unit = get('unit').value;
+  const base = Number(get('base').value);
+  try {
+    for (const [name, value] of convert(amount, unit, base, speed)) {
+      const row = document.createElement('div');
+      if (name === unit) row.className = 'source';
+      const label = document.createElement('dt');
+      label.textContent = name;
+      const data = document.createElement('dd');
+      data.textContent = String(Number(value.toPrecision(15))) + (name === '転送時間' ? ' 秒' : '');
+      row.append(label, data);
+      results.append(row);
+    }
+    copy.disabled = false;
+  } catch (err) {
+    error.textContent = err.message;
+  }
+}
+
+for (const id of ['amount','unit','base','speed']) get(id).addEventListener('input', render);
+copy.addEventListener('click', async () => {
+  const lines = [get('base').value + '系'];
+  if (get('speed').value.trim()) lines.push('回線速度 ' + get('speed').value.trim() + ' Mbps');
+  for (const row of results.children) lines.push(row.firstChild.textContent + '：' + row.lastChild.textContent);
+  try {
+    await navigator.clipboard.writeText(lines.join('\n'));
+    notice.textContent = 'コピーしました。';
+  } catch {
+    notice.textContent = 'コピーできませんでした。結果を選択してコピーしてください。';
+  }
+});
+render();
+</script>
+</body>
+</html>

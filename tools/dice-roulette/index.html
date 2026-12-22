@@ -1,0 +1,256 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>サイコロ・ルーレット・抽選｜ブラウザ完結・外部送信なし</title>
+<meta name="description" content="サイコロや抽選をブラウザ内だけで実行。入力データは外部送信されない。">
+<meta property="og:title" content="サイコロ・ルーレット・抽選｜ブラウザ完結・外部送信なし">
+<meta property="og:type" content="website">
+<meta property="og:description" content="サイコロや抽選をブラウザ内だけで実行。入力データは外部送信されない。">
+<meta property="og:url" content="https://idsenee.github.io/hayato-tools/tools/dice-roulette/">
+<link rel="stylesheet" href="../../assets/common.css">
+<script type="application/ld+json">
+{"@context":"https://schema.org","@type":"WebApplication","name":"サイコロ・ルーレット・抽選","applicationCategory":"UtilitiesApplication","operatingSystem":"Any","offers":{"@type":"Offer","price":0,"priceCurrency":"JPY"}}
+</script>
+<style>
+.modes,.pair {display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:8px}
+.modes {padding:5px;background:var(--bg);border-radius:14px;margin-bottom:20px}
+.modes button {padding:9px 0;background:transparent;border:0;color:var(--muted);font-size:clamp(14px,3.8vw,16px)}
+.modes [aria-pressed=true] {background:var(--paper);color:var(--accent);box-shadow:0 2px 6px #17244320}
+label {display:block;font-weight:600}
+[hidden] {display:none!important}
+input,textarea {display:block;width:100%;font:inherit;color:inherit;background:var(--paper);border:1px solid var(--line);border-radius:9px;padding:9px;margin:5px 0 10px}
+textarea {resize:vertical}
+.primary {width:100%;margin:10px 0 16px}
+#error {color:var(--error)}
+.stage {text-align:center;background:var(--wash);padding:20px 10px;border-radius:14px}
+#result {display:block;font-size:1.35rem;font-weight:bold;white-space:pre-line;margin:8px 0 16px}
+#dice {display:flex;gap:8px;flex-wrap:wrap;justify-content:center}
+#dice span {background:#474bd8;color:white;border-radius:10px;min-width:44px;padding:0 6px;line-height:42px;font-size:20px;box-shadow:0 3px #303393}
+#dice .face {font:36px/42px system-ui}
+#wheel {width:180px;height:180px;border-radius:50%;margin:auto;position:relative;border:5px solid var(--paper);box-shadow:0 2px 8px #17244325}
+#wheel span {position:absolute;inset:0;text-align:center;padding-top:10px;color:white;font-weight:bold}
+#pointer {position:relative;z-index:1;color:var(--ink);line-height:1;margin-bottom:-8px;font-size:24px}
+.row {display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+#history {padding-left:1.6em;margin-bottom:0}
+li {padding:4px 0}
+@media(max-width:400px){h1{font-size:1.42rem}}
+</style>
+</head>
+<body>
+<header><a href="../../">1日1ツール工房</a></header>
+<main>
+<h1>サイコロ・ルーレット・抽選</h1>
+<p>入力データは外部送信されません。処理はすべてあなたのブラウザ内で行われます。</p>
+<section class="card" aria-label="抽選設定と結果">
+<div class="modes" role="group" aria-label="方法">
+<button aria-pressed="true">サイコロ</button>
+<button aria-pressed="false">ルーレット</button>
+<button aria-pressed="false">くじ引き</button>
+</div>
+<div class="pair" id="settings">
+<label>個数<input id="count" type="number" min="1" max="100" value="2" required></label>
+<label>面数<input id="sides" type="number" min="2" max="10000" value="6" required></label>
+</div>
+<div id="choices" hidden>
+<label>候補（1行に1件）<textarea id="names" rows="4" maxlength="20000" spellcheck="false" placeholder="カレー&#10;パスタ&#10;ラーメン"></textarea></label>
+<small id="summary"></small>
+<label id="quantity" hidden>当選数（重複なし）<input id="amount" type="number" min="1" value="1" required></label>
+</div>
+<p id="error" role="alert"></p>
+<button class="primary" id="run">サイコロを振る</button>
+<div class="stage">
+<div id="spinner" hidden aria-hidden="true"><div id="pointer">▼</div><div id="wheel"></div></div>
+<div id="dice" aria-hidden="true"></div>
+<output id="result"></output>
+<button id="copy" disabled>結果をコピー</button>
+<small role="status" id="notice"></small>
+</div>
+</section>
+<section class="card">
+<div class="row"><h2>履歴（最新20件）</h2><button id="clear" disabled>履歴を消す</button></div>
+<p id="empty">まだ履歴はありません。</p>
+<ol id="history"></ol>
+</section>
+<h2>使い方</h2>
+<ol>
+<li>サイコロ、ルーレット、くじ引きから方法を選びます。</li>
+<li>サイコロの個数と面数、または候補と必要な当選数を入力します。</li>
+<li>実行ボタンを押し、結果を確認します。必要に応じてコピーできます。</li>
+</ol>
+<h2>よくある質問</h2>
+<dl>
+<dt>同じ名前を複数行に書くとどうなりますか？</dt>
+<dd>前後の空白を取り除き、同じ候補は1件として扱います。空行は無視します。</dd>
+<dt>一度当たった人はまた当たりますか？</dt>
+<dd>くじ引きでは1回の抽選内で重複しません。次の抽選では全員が対象に戻ります。</dd>
+<dt>履歴は保存されますか？</dt>
+<dd>履歴はページ内だけに表示され、再読み込みすると消えます。</dd>
+</dl>
+<aside><!-- TODO: 有料版で候補リストの端末内保存と再利用に対応する。 -->
+<a href="#">有料版（準備中）</a> 候補リストの保存・再利用を予定しています。</aside>
+</main>
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+const modes = [...document.querySelectorAll('.modes button')];
+const actions = ['サイコロを振る','ルーレットを回す','くじを引く'];
+let mode = 0;
+let busy = false;
+let latest = '';
+
+function candidates(text) {
+  return [...new Set(text.split('\n').map(line => line.trim()).filter(Boolean))];
+}
+function randomIndex(n) {
+  const word = new Uint32Array(1);
+  const limit = 2 ** 32 - (2 ** 32 % n);
+  do { crypto.getRandomValues(word); } while (word[0] >= limit);
+  return word[0] % n;
+}
+function roll(count, sides) {
+  return Array.from({length:count}, () => randomIndex(sides) + 1);
+}
+function draw(list, amount) {
+  const pool = list.slice();
+  for (let i = 0; i < amount; i++) {
+    const j = i + randomIndex(pool.length - i);
+    [pool[i], pool[j]] = [pool[j], pool[i]];
+  }
+  return pool.slice(0, amount);
+}
+function validate(count, sides, list, amount) {
+  if (mode === 0) {
+    if (!Number.isInteger(count) || count < 1 || count > 100) return '個数は1〜100の整数で入力してください。';
+    if (!Number.isInteger(sides) || sides < 2 || sides > 10000) return '面数は2〜10000の整数で入力してください。';
+  } else if (list.length < (mode === 1 ? 2 : 1)) {
+    return mode === 1 ? '異なる候補を2件以上入力してください。' : '候補を入力してください。';
+  } else if (mode === 2 && (!Number.isInteger(amount) || amount < 1 || amount > list.length)) {
+    return '当選数は1〜' + list.length + 'の整数で入力してください。';
+  }
+  return '';
+}
+function refresh() {
+  const count = $('count').valueAsNumber;
+  const sides = $('sides').valueAsNumber;
+  const list = candidates($('names').value);
+  const amount = $('amount').valueAsNumber;
+  const error = validate(count, sides, list, amount);
+  $('summary').textContent = '有効な候補 ' + list.length + '件（空行・重複を除く）';
+  $('error').textContent = error;
+  $('run').disabled = busy || !!error;
+  return {count, sides, list, amount, error};
+}
+function resetResult() {
+  latest = '';
+  $('notice').textContent = '';
+  $('result').textContent = '結果がここに表示されます';
+  $('copy').disabled = true;
+  $('dice').replaceChildren();
+  $('spinner').hidden = true;
+  refresh();
+}
+function selectMode(i) {
+  mode = i;
+  modes.forEach((button,j) => button.setAttribute('aria-pressed', String(i === j)));
+  $('settings').hidden = i !== 0;
+  $('choices').hidden = i === 0;
+  $('quantity').hidden = i !== 2;
+  $('run').textContent = actions[i];
+  resetResult();
+}
+function showDice(values, sides) {
+  for (const value of values) {
+    const tile = document.createElement('span');
+    if (sides === 6) {
+      tile.className = 'face';
+      tile.textContent = '⚀⚁⚂⚃⚄⚅'[value - 1] + '\uFE0E';
+    } else tile.textContent = value;
+    $('dice').append(tile);
+  }
+}
+async function spin(n, winner) {
+  const wheel = $('wheel');
+  const step = 360 / n;
+  const colors = ['#4849c9','#00776e','#aa4168','#985514','#63509e'];
+  wheel.replaceChildren();
+  const segments = [];
+  for (let i = 0; i < n; i++) {
+    const color = i === n - 1 && i % colors.length === 0 ? colors[2] : colors[i % colors.length];
+    segments.push(color + ' ' + i * step + 'deg ' + (i+1) * step + 'deg');
+    if (n <= 12) {
+      const label = document.createElement('span');
+      label.textContent = i + 1;
+      label.style.transform = 'rotate(' + (i + .5) * step + 'deg)';
+      wheel.append(label);
+    }
+  }
+  wheel.style.background = 'conic-gradient(' + segments.join(',') + ')';
+  $('spinner').hidden = false;
+  $('result').textContent = '回転中…';
+  const end = 'rotate(' + (1800 - (winner + .5) * step) + 'deg)';
+  wheel.style.transform = end;
+  if (wheel.animate && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    await wheel.animate([{transform:'rotate(0deg)'},{transform:end}], {duration:1900,easing:'ease-out'}).finished;
+  }
+}
+function record(result) {
+  latest = result;
+  $('result').textContent = result;
+  $('copy').disabled = false;
+  const entry = document.createElement('li');
+  entry.textContent = modes[mode].textContent + '　' + result.replaceAll('\n',' / ');
+  const history = $('history');
+  history.prepend(entry);
+  if (history.childElementCount > 20) history.lastElementChild.remove();
+  $('empty').hidden = true;
+  $('clear').disabled = false;
+}
+$('run').onclick = async () => {
+  if (busy) return;
+  const {count,sides,list,amount,error} = refresh();
+  if (error) return;
+  busy = true;
+  const controls = [...modes, ...document.querySelectorAll('input,textarea'), $('run')];
+  controls.forEach(el => el.disabled = true);
+  try {
+    resetResult();
+    if (mode === 0) {
+      const values = roll(count,sides);
+      showDice(values,sides);
+      record(values.join(' + ') + ' = ' + values.reduce((a,b) => a+b,0));
+    } else if (mode === 1) {
+      const winner = randomIndex(list.length);
+      await spin(list.length,winner);
+      record((winner+1) + '番　' + list[winner]);
+    } else record(draw(list,amount).join('\n'));
+  } catch {
+    $('spinner').hidden = true;
+    $('result').textContent = '抽選に失敗しました。もう一度お試しください。';
+  } finally {
+    busy = false;
+    controls.forEach(el => el.disabled = false);
+    refresh();
+  }
+};
+$('copy').onclick = async () => {
+  try {
+    await navigator.clipboard.writeText(latest);
+    $('notice').textContent = ' コピーしました';
+  } catch {
+    $('notice').textContent = ' コピーできません。結果を選択してコピーしてください。';
+  }
+};
+$('clear').onclick = () => {
+  $('history').replaceChildren();
+  $('empty').hidden = false;
+  $('clear').disabled = true;
+};
+modes.forEach((button,i) => button.onclick = () => selectMode(i));
+document.querySelectorAll('input,textarea').forEach(el => el.oninput = resetResult);
+selectMode(0);
+</script>
+</body>
+</html>

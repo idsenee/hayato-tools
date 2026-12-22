@@ -196,6 +196,19 @@
       "free": true,
       "paidEdition": "planned",
       "updated": "2026-12-22"
+    },
+    {
+      "slug": "image-resize-compress",
+      "name": "画像リサイズ・圧縮",
+      "category": "画像",
+      "description": "画像のリサイズと圧縮をブラウザ内だけで実行。画像は外部送信されない。",
+      "path": "tools/image-resize-compress/",
+      "input": ["text/plain"],
+      "output": ["text/plain"],
+      "localOnly": true,
+      "free": true,
+      "paidEdition": "planned",
+      "updated": "2026-12-22"
     }
   ]
 }

@@ -1,0 +1,193 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<title>配色パレット生成ツール｜ブラウザ完結・外部送信なし</title>
+<meta name="description" content="配色パレット生成をブラウザ内だけで実行。入力データは外部送信されない。">
+<meta property="og:title" content="配色パレット生成ツール｜ブラウザ完結・外部送信なし">
+<meta property="og:type" content="website">
+<meta property="og:description" content="配色パレット生成をブラウザ内だけで実行。入力データは外部送信されない。">
+<meta property="og:url" content="https://idsenee.github.io/hayato-tools/tools/color-palette-generator/">
+<link rel="stylesheet" href="../../assets/common.css">
+<script type="application/ld+json">
+{"@context":"https://schema.org","@type":"WebApplication","name":"配色パレット生成","applicationCategory":"DesignApplication","operatingSystem":"Any","offers":{"@type":"Offer","price":0,"priceCurrency":"JPY"}}
+</script>
+<link rel="canonical" href="https://idsenee.github.io/hayato-tools/tools/color-palette-generator/">
+<style>
+.controls,.row{display:flex;align-items:end;gap:12px;flex-wrap:wrap}
+.controls>div,.controls>label{flex:1 1 190px}
+label{font-weight:600}
+input,select,textarea{font:inherit;color:inherit;background:var(--paper);border:1px solid var(--line);border-radius:9px;padding:8px;width:100%;min-width:0}
+input,select,.primary{height:48px}
+input[type=color]{width:58px;padding:3px;cursor:pointer}
+#hex{flex:1;font-family:monospace}
+.row{align-items:center;justify-content:space-between;flex-wrap:nowrap}
+#palette{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr));gap:14px;margin:12px 0 24px}
+.swatch{border:1px solid var(--line);border-radius:14px;overflow:hidden;background:var(--paper)}
+.sample{height:128px;padding:14px;font-weight:bold}
+.values{padding:12px;display:grid;gap:8px}
+.values button{font:600 .89rem monospace;padding:10px 4px}
+.values small{text-align:center}
+textarea{font: .95rem/1.6 monospace;margin-top:10px;resize:vertical}
+#error{color:var(--error)}
+#status:not(:empty){position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:var(--ink);color:var(--paper);padding:10px 16px;border-radius:10px;width:max-content;max-width:90%}
+@media(max-width:510px){.controls>*{width:100%;flex-basis:100%}.sample{height:90px}}
+</style>
+</head>
+<body>
+<header><a href="../../">1日1ツール工房</a></header>
+<main>
+<h1>配色パレット生成</h1>
+<p>ベースカラーと配色方式を選ぶと、パレットとCSS変数が自動で更新されます。</p>
+<section class="card" aria-label="配色設定">
+<div class="controls">
+<div><label for="hex">ベースカラー</label>
+<div class="row">
+<input type="color" id="picker" aria-label="色を選択" value="#4355ce">
+<input id="hex" value="#4355CE" placeholder="#4355CE" spellcheck="false" aria-describedby="error">
+</div></div>
+<label>配色方式
+<select id="mode">
+<option value="triad">トライアド</option>
+<option value="opposite">補色</option>
+<option value="near">類似色</option>
+<option value="split">分裂補色</option>
+</select></label>
+<button class="primary" id="random">ランダム生成</button>
+</div>
+<div id="error" role="alert"></div>
+</section>
+<h2>配色パレット</h2>
+<small>HEX・RGBの値を押すとコピーできます。比率は背景色と文字色のコントラストです。</small>
+<div id="palette"></div>
+<section class="card">
+<div class="row"><h2><label for="css">CSS変数</label></h2><button id="copy">CSSをコピー</button></div>
+<textarea id="css" rows="5" readonly spellcheck="false"></textarea>
+</section>
+<div id="status" role="status"></div>
+<p>入力データは外部送信されません。処理はすべてあなたのブラウザ内で行われます。</p>
+<h2>使い方</h2>
+<ol>
+<li>色見本から色を選ぶか、6桁のHEXを入力します。</li>
+<li>配色方式を選びます。迷ったら「ランダム生成」でベースカラーを変えてみましょう。</li>
+<li>文字とのコントラストを確認し、色の値やCSS変数をコピーします。</li>
+</ol>
+<h2>よくある質問</h2>
+<dl>
+<dt>配色方式の違いは？</dt><dd>色相環で補色は反対側、類似色は左右30度、トライアドは左右120度、分裂補色は左右150度の色を組み合わせます。</dd>
+<dt>グレーで同じ色が並ぶのはなぜ？</dt><dd>彩度と明るさを保って色相だけを変えるため、白・黒・グレーなどの無彩色は変化しません。</dd>
+<dt>コントラスト比はどう読みますか？</dt><dd>1:1は同じ明るさで、21:1は白と黒の組み合わせです。数値が大きいほど明暗の差が大きくなります。</dd>
+</dl>
+<aside><!-- TODO: 有料版では複数パレットの保存と比較を可能にする。 -->
+<a href="#">有料版（準備中）</a>　パレットの保存・比較機能を予定しています。</aside>
+</main>
+<script>
+'use strict';
+const angles = {triad:[0,120,240], opposite:[0,180], near:[0,30,330], split:[0,150,210]};
+
+function parseHex(value) {
+  const match = /^#?([0-9a-f]{6})$/i.exec(value.trim());
+  return match ? match[1].match(/../g).map(pair => parseInt(pair,16)) : null;
+}
+
+function toHex(rgb) {
+  return '#' + rgb.map(n => n.toString(16).padStart(2,'0')).join('').toUpperCase();
+}
+
+// RGBの最大値・最小値を固定して色相環を6区間で補間する。
+function rotate(rgb, degrees) {
+  const [r,g,b] = rgb;
+  const high = Math.max(...rgb), low = Math.min(...rgb);
+  const range = high - low;
+  if (!range || !degrees) return rgb;
+  const hue = high === r ? (g-b)/range :
+              high === g ? 2+(b-r)/range : 4+(r-g)/range;
+  return [0,4,2].map(offset => {
+    const k = (hue + degrees/60 + offset + 6) % 6;
+    return Math.round(low + range * Math.min(1, Math.max(0,2-k,k-4)));
+  });
+}
+
+function contrast(rgb) {
+  const [r,g,b] = rgb.map(value => {
+    const c = value/255;
+    return c <= 0.04045 ? c/12.92 : ((c+0.055)/1.055)**2.4;
+  });
+  const y = 0.2126*r + 0.7152*g + 0.0722*b;
+  return {white:1.05/(y+0.05), black:(y+0.05)/0.05};
+}
+
+function cssText(colors) {
+  return [':root {', ...colors.map((rgb,i) => '  --color-'+(i+1)+': '+toHex(rgb)+';'), '}'].join('\n');
+}
+
+const get = id => document.getElementById(id);
+let timer;
+async function copyValue(value) {
+  try {
+    await navigator.clipboard.writeText(value);
+    get('status').textContent = 'コピーしました';
+  } catch {
+    get('status').textContent = 'コピーできませんでした。値を選択して手動でコピーしてください。';
+  }
+  clearTimeout(timer);
+  timer = setTimeout(() => get('status').textContent = '', 3500);
+}
+
+function swatch(rgb,i) {
+  const card = document.createElement('div');
+  card.className = 'swatch';
+  const sample = document.createElement('div');
+  sample.className = 'sample';
+  const {white,black} = contrast(rgb);
+  sample.style.backgroundColor = toHex(rgb);
+  sample.style.color = white > black ? '#fff' : '#000';
+  sample.textContent = i ? '配色 '+(i+1) : 'ベースカラー';
+  const values = document.createElement('div');
+  values.className = 'values';
+  for (const value of [toHex(rgb), 'rgb('+rgb.join(', ')+')']) {
+    const button = document.createElement('button');
+    button.textContent = value;
+    button.setAttribute('aria-label',value+' をコピー');
+    button.onclick = () => copyValue(value);
+    values.append(button);
+  }
+  const ratios = document.createElement('small');
+  ratios.textContent = '白文字 '+white.toFixed(2)+':1 ／ 黒文字 '+black.toFixed(2)+':1';
+  values.append(ratios);
+  card.append(sample,values);
+  return card;
+}
+
+function render() {
+  const base = parseHex(get('hex').value);
+  get('hex').setAttribute('aria-invalid',String(!base));
+  get('error').textContent = base ? '' : '6桁のHEXを入力してください（例 #4355CE）。';
+  get('copy').disabled = !base;
+  get('palette').replaceChildren();
+  get('css').value = '';
+  get('status').textContent = '';
+  if (!base) return;
+  get('picker').value = toHex(base).toLowerCase();
+  const colors = angles[get('mode').value].map(angle => rotate(base,angle));
+  get('palette').append(...colors.map(swatch));
+  get('css').value = cssText(colors);
+}
+
+get('hex').oninput = render;
+get('mode').onchange = render;
+get('picker').oninput = () => {
+  get('hex').value = get('picker').value.toUpperCase();
+  render();
+};
+get('random').onclick = () => {
+  get('hex').value = toHex(Array.from({length:3}, () => Math.floor(Math.random()*256)));
+  render();
+};
+get('copy').onclick = () => copyValue(get('css').value);
+render();
+</script>
+</body>
+</html>

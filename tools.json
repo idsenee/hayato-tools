@@ -768,6 +768,58 @@
       "free": true,
       "paidEdition": "planned",
       "updated": "2026-12-22"
+    },
+    {
+      "slug": "morse-code-converter",
+      "name": "モールス信号変換・再生",
+      "category": "ユーティリティ",
+      "description": "モールス信号の変換と再生をブラウザ内だけで実行。入力データは外部送信されない。",
+      "path": "tools/morse-code-converter/",
+      "input": ["text/plain"],
+      "output": ["text/plain"],
+      "localOnly": true,
+      "free": true,
+      "paidEdition": "planned",
+      "updated": "2026-12-22"
+    },
+    {
+      "slug": "temperature-converter",
+      "name": "温度・料理単位変換",
+      "category": "ユーティリティ",
+      "description": "温度や料理単位の変換をブラウザ内だけで実行。入力データは外部送信されない。",
+      "path": "tools/temperature-converter/",
+      "input": ["text/plain"],
+      "output": ["text/plain"],
+      "localOnly": true,
+      "free": true,
+      "paidEdition": "planned",
+      "updated": "2026-12-22"
+    },
+    {
+      "slug": "git-command-builder",
+      "name": "Gitコマンド生成",
+      "category": "開発",
+      "description": "Gitコマンドの生成をブラウザ内だけで実行。入力データは外部送信されない。",
+      "path": "tools/git-command-builder/",
+      "input": ["text/plain"],
+      "output": ["text/plain"],
+      "localOnly": true,
+      "free": true,
+      "paidEdition": "planned",
+      "updated": "2026-12-22"
+    },
+    {
+      "slug": "color-palette-generator",
+      "name": "配色パレット生成",
+      "category": "画像",
+      "description": "配色パレット生成をブラウザ内だけで実行。入力データは外部送信されない。",
+      "path": "tools/color-palette-generator/",
+      "input": ["text/plain"],
+      "output": ["text/plain"],
+      "localOnly": true,
+      "free": true,
+      "paidEdition": "planned",
+      "updated": "2026-12-22"
     }
   ]
 }

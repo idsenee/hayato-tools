@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<title>温度・料理単位変換｜ブラウザ完結・外部送信なし</title>
+<meta name="description" content="温度や料理単位の変換をブラウザ内だけで実行。入力データは外部送信されない。">
+<meta property="og:title" content="温度・料理単位変換｜ブラウザ完結・外部送信なし">
+<meta property="og:type" content="website">
+<meta property="og:description" content="温度や料理単位の変換をブラウザ内だけで実行。入力データは外部送信されない。">
+<meta property="og:url" content="https://idsenee.github.io/hayato-tools/tools/temperature-converter/">
+<link rel="stylesheet" href="../../assets/common.css">
+<script type="application/ld+json">
+{"@context":"https://schema.org","@type":"WebApplication","name":"温度・料理単位変換","applicationCategory":"ProductivityApplication","operatingSystem":"Any","offers":{"@type":"Offer","price":0,"priceCurrency":"JPY"}}
+</script>
+<link rel="canonical" href="https://idsenee.github.io/hayato-tools/tools/temperature-converter/">
+<style>
+.modes,.fields{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+.modes{background:var(--bg);padding:5px;border-radius:14px;margin-bottom:16px}
+.modes button{background:transparent;border-color:transparent;color:var(--muted);padding:8px 4px}
+.modes [aria-pressed=true]{background:#474bd8;color:white}
+.fields{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+label{display:block;font-weight:600}
+input,select{display:block;width:100%;font:inherit;color:inherit;background:var(--paper);border:1px solid var(--line);border-radius:10px;padding:10px;margin:4px 0 12px;height:52px}
+[hidden]{display:none}
+#result{white-space:pre-wrap;background:var(--wash);color:var(--accent);padding:16px;border-radius:12px;font-weight:600;line-height:2;font-variant-numeric:tabular-nums;margin:14px 0}
+#result.error{color:var(--error)}
+#status{margin-left:10px}
+</style>
+</head>
+<body>
+<header><a href="../../">1日1ツール工房</a></header>
+<main>
+<h1>温度・料理単位変換</h1>
+<p>入力データは外部送信されません。処理はすべてあなたのブラウザ内で行われます。</p>
+<section class="card" aria-label="単位変換">
+<div class="modes" role="group" aria-label="変換の種類">
+<button aria-pressed="true">温度</button>
+<button aria-pressed="false">料理</button>
+<button aria-pressed="false">お米</button>
+</div>
+<label id="foodLabel" hidden>食材
+<select id="food">
+<option value="1">水</option>
+<option value="0.8">グラニュー糖</option>
+<option value="0.6">薄力粉</option>
+<option value="0.9">サラダ油</option>
+<option value="1.2">しょうゆ</option>
+</select></label>
+<div class="fields">
+<label>数値<input id="amount" type="number" step="any" placeholder="例 180"></label>
+<label>入力単位<select id="unit"></select></label>
+</div>
+<small id="hint"></small>
+<div id="result" aria-live="polite"></div>
+<button id="copy" class="primary" disabled>結果をコピー</button><small id="status" role="status"></small>
+</section>
+<h2>使い方</h2>
+<ol>
+<li>温度・料理・お米から選びます。料理では食材も選びます。</li>
+<li>手元の数値を入力し、その単位を選びます。</li>
+<li>自動で表示される換算値を確認し、必要なら「結果をコピー」を押します。</li>
+</ol>
+<h2>よくある質問（FAQ）</h2>
+<dl>
+<dt>マイナスの温度も入力できますか？</dt>
+<dd>はい。絶対零度（−273.15 ℃、−459.67 ℉、0 K）以上で入力してください。</dd>
+<dt>同じ大さじ1でも重さが違うのはなぜですか？</dt>
+<dd>食材ごとに密度が違うためです。粉の詰め方や湿度でも変わるので、正確に量るときはキッチンスケールを使ってください。</dd>
+<dt>料理用と炊飯用のカップは同じですか？</dt>
+<dd>日本の料理用カップは200 ml、炊飯用の1合カップは180 mlです。お米の重さは炊く前の白米が基準です。</dd>
+</dl>
+</main>
+<aside><!-- TODO: 有料版でレシピ全体の人数別一括換算に対応する。 -->
+<a href="#">有料版（準備中）</a> − レシピ全体の人数別一括換算を予定しています。</aside>
+<script>
+'use strict';
+const units = [['摂氏 (℃)', '華氏 (℉)', 'ケルビン (K)'],
+               ['大さじ', '小さじ', 'カップ', 'ml', 'g'], ['合', 'g', 'ml']];
+const minima = [-273.15, -459.67, 0];
+
+function convert(mode, value, source, density) {
+  if (!Number.isFinite(value)) throw Error('有限の数値を入力してください。');
+  if (mode === 0) {
+    if (value < minima[source]) throw Error('絶対零度以上の温度を入力してください。');
+    if (value === minima[source]) return minima;
+    const c = [value, (value - 32) / 1.8, value - 273.15][source];
+    const values = [c, c * 1.8 + 32, c + 273.15];
+    values[source] = value;
+    return values;
+  }
+  if (value < 0) throw Error('分量は0以上で入力してください。');
+  // 料理は ml、お米は合を基準にした各単位の大きさ
+  const sizes = mode === 1 ? [15, 5, 200, 1, 1 / density] : [1, 1 / 150, 1 / 180];
+  return sizes.map(size => value * (sizes[source] / size));
+}
+
+const get = id => document.getElementById(id);
+const amount = get('amount'), unit = get('unit'), food = get('food');
+const result = get('result'), copy = get('copy'), statusText = get('status');
+const buttons = document.querySelectorAll('.modes button');
+let mode = 0;
+
+function render() {
+  copy.disabled = true;
+  statusText.textContent = '';
+  result.className = '';
+  get('hint').textContent = [
+    '摂氏・華氏・ケルビンを相互に換算します。',
+    '大さじ1＝15 ml、小さじ1＝5 ml、1カップ＝200 ml。重さの目安は100 mlあたり約' + Number(food.value) * 100 + ' gです。',
+    '炊飯前の白米1合＝180 ml、重さは約150 gです。'
+  ][mode];
+  try {
+    if (amount.validity.badInput) throw Error('数値を正しく入力してください。');
+    if (!amount.value) {
+      result.textContent = '数値を入力すると換算結果が表示されます。';
+      return;
+    }
+    const values = convert(mode, amount.valueAsNumber, unit.selectedIndex, Number(food.value));
+    if (!values.every(Number.isFinite)) throw Error('数値が大きすぎます。');
+    const title = ['', food.selectedOptions[0].text + '（目安）\n', '白米（炊飯前・目安）\n'][mode];
+    result.textContent = title + values.map((v, i) => {
+      const rounded = Number(v.toFixed(4));
+      const display = rounded === 0 && v !== 0 ? v.toExponential(3) : rounded;
+      return units[mode][i] + '　' + display;
+    }).join('\n');
+    copy.disabled = false;
+  } catch (error) {
+    result.className = 'error';
+    result.textContent = error.message;
+  }
+}
+
+function selectMode(index) {
+  mode = index;
+  buttons.forEach((button, i) => button.setAttribute('aria-pressed', String(i === mode)));
+  get('foodLabel').hidden = mode !== 1;
+  unit.replaceChildren(...units[mode].map(label => new Option(label)));
+  render();
+}
+buttons.forEach((button, i) => button.addEventListener('click', () => {
+  if (i !== mode) selectMode(i);
+}));
+amount.addEventListener('input', render);
+unit.addEventListener('change', render);
+food.addEventListener('change', render);
+copy.addEventListener('click', async () => {
+  try {
+    await navigator.clipboard.writeText(result.textContent);
+    statusText.textContent = 'コピーしました。';
+  } catch {
+    statusText.textContent = 'コピーできませんでした。結果を選択して手動でコピーしてください。';
+  }
+});
+selectMode(0);
+</script>
+</body>
+</html>

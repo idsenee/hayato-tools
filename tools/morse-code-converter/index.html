@@ -1,0 +1,211 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<title>モールス信号変換・再生｜ブラウザ完結・外部送信なし</title>
+<meta name="description" content="モールス信号の変換と再生をブラウザ内だけで実行。入力データは外部送信されない。">
+<meta property="og:title" content="モールス信号変換・再生｜ブラウザ完結・外部送信なし">
+<meta property="og:type" content="website">
+<meta property="og:description" content="モールス信号の変換と再生をブラウザ内だけで実行。入力データは外部送信されない。">
+<meta property="og:url" content="https://idsenee.github.io/hayato-tools/tools/morse-code-converter/">
+<link rel="stylesheet" href="../../assets/common.css">
+<script type="application/ld+json">
+{"@context":"https://schema.org","@type":"WebApplication","name":"モールス信号変換・再生","applicationCategory":"ProductivityApplication","operatingSystem":"Any","offers":{"@type":"Offer","price":0,"priceCurrency":"JPY"}}
+</script>
+<link rel="canonical" href="https://idsenee.github.io/hayato-tools/tools/morse-code-converter/">
+<style>
+.row{display:flex;align-items:center;flex-wrap:wrap;gap:10px}
+label{font-weight:600}
+select,textarea{font:inherit;color:inherit;background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:10px;max-width:100%}
+textarea{display:block;width:100%;margin:5px 0 14px;resize:vertical;font:18px/1.55 monospace;overflow-wrap:anywhere}
+#result{background:var(--wash);color:var(--accent)}
+small{display:block;margin:8px 0 16px}
+input{flex:1;min-width:90px;accent-color:var(--accent)}
+.actions{margin:14px 0 6px}
+#status{min-height:1.75em;color:var(--accent)}
+#status.error{color:var(--error)}
+@media(max-width:440px){button{flex:auto;padding:9px}.primary{padding:9px 14px}}
+</style>
+</head>
+<body>
+<header><a href="../../">1日1ツール工房</a></header>
+<main>
+<h1>モールス信号変換・再生</h1>
+<p>入力データは外部送信されません。処理はすべてあなたのブラウザ内で行われます。</p>
+<section class="card" aria-label="変換と再生">
+<div class="row"><label for="mode">変換方向</label>
+<select id="mode"><option value="encode">英数字 → モールス信号</option><option value="decode">モールス信号 → 英数字</option></select></div>
+<small id="hint">英字（A〜Z）と数字（0〜9）に対応。文字の区切りは空白、単語の区切りは / です。</small>
+<label for="source">入力</label>
+<textarea id="source" rows="3" placeholder="例 SOS 123" spellcheck="false" autocomplete="off" aria-describedby="hint"></textarea>
+<label for="result">変換結果</label>
+<textarea id="result" rows="3" readonly spellcheck="false"></textarea>
+<div class="row">
+<label for="speed">再生速度</label>
+<input type="range" id="speed" min="5" max="40" value="20">
+<output id="rate" for="speed">20 WPM</output>
+</div>
+<div class="row actions">
+<button id="play" class="primary" disabled>▶ 再生</button>
+<button id="stop" disabled>停止</button>
+<button id="copy" disabled>結果をコピー</button>
+</div>
+<p id="status" role="status"></p>
+</section>
+<h2>使い方</h2>
+<ol>
+<li>変換方向を選びます。</li>
+<li>英数字または信号を入力すると、変換結果が表示されます。例えば SOS は <code>... --- ...</code> です。</li>
+<li>速度を調整して「再生」を押します。「結果をコピー」で変換結果を貼り付け用に保存できます。</li>
+</ol>
+<h2>よくある質問</h2>
+<dl>
+<dt>日本語も変換できますか？</dt>
+<dd>和文モールスには対応していません。ローマ字で入力してください。小文字は大文字に変換されます。</dd>
+<dt>モールス信号はどう入力しますか？</dt>
+<dd>短点はピリオド（.）、長点はハイフン（-）で入力します。文字間には空白、単語間には / を入れます。</dd>
+<dt>WPM とは何ですか？</dt>
+<dd>標準語「PARIS」を1分間に送れる回数です。数値を下げるとゆっくり再生できます。速度を変えたらもう一度「再生」を押してください。</dd>
+</dl>
+<aside><!-- TODO: 有料版で信号音のWAV書き出しに対応する。 -->
+<a href="#">有料版（準備中）</a> − 信号音のWAV書き出しを予定しています。</aside>
+</main>
+<script>
+'use strict';
+const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
+const codes = [
+  '.-', '-...', '-.-.', '-..', '.', '..-.', '--.', '....', '..', '.---',
+  '-.-', '.-..', '--', '-.', '---', '.--.', '--.-', '.-.', '...', '-',
+  '..-', '...-', '.--', '-..-', '-.--', '--..',
+  '-----', '.----', '..---', '...--', '....-', '.....', '-....', '--...', '---..', '----.'
+];
+
+function convert(raw, decode) {
+  const text = raw.trim();
+  if (!text) return '';
+  if (!decode) {
+    if (/[^a-zA-Z0-9\s]/.test(text)) throw Error('英数字と空白だけを入力してください。');
+    return text.toUpperCase().split(/\s+/).map(word =>
+      Array.from(word, ch => codes[alphabet.indexOf(ch)]).join(' ')
+    ).join(' / ');
+  }
+  return text.split('/').map(word => {
+    if (!word.trim()) throw Error('単語の間だけに / を入れてください。');
+    return word.trim().split(/\s+/).map(code => {
+      const index = codes.indexOf(code);
+      if (index < 0) throw Error('未対応の信号です。短点・長点と文字間の空白を確認してください。');
+      return alphabet[index];
+    }).join('');
+  }).join(' ');
+}
+
+// Each value is a duration in dots. Negative values are silent gaps.
+function durations(signal) {
+  return signal.split('').map(ch => ({'.':1, '-':3, ' ':-3, '/':-7})[ch]);
+}
+
+const byId = id => document.getElementById(id);
+const [mode, source, result, speed, rate, play, stop, copy, statusLine] =
+  ['mode','source','result','speed','rate','play','stop','copy','status'].map(byId);
+let signal = '';
+let context = null;
+
+function report(message, error = false) {
+  statusLine.className = error ? 'error' : '';
+  statusLine.textContent = message;
+}
+
+function halt() {
+  if (context) context.close().catch(() => {});
+  context = null;
+  play.disabled = !signal;
+  stop.disabled = true;
+  report('');
+}
+
+function update() {
+  halt();
+  const decode = mode.value === 'decode';
+  source.placeholder = decode ? '例 ... --- ... / .----' : '例 SOS 123';
+  result.value = signal = '';
+  try {
+    result.value = convert(source.value, decode);
+    signal = decode ? convert(result.value, false) : result.value;
+  } catch (error) {
+    report(error.message, true);
+  }
+  play.disabled = copy.disabled = !signal;
+}
+
+source.oninput = update;
+mode.onchange = () => {
+  if (result.value) source.value = result.value;
+  update();
+};
+speed.oninput = () => {
+  if (context) halt();
+  rate.value = speed.value + ' WPM';
+};
+stop.onclick = halt;
+play.onclick = async () => {
+  if (!signal || context) return;
+  if (signal.length > 5000) return report('再生には信号を区切ってください（区切りを含め5000文字まで）。', true);
+  let audio;
+  try {
+    audio = new AudioContext();
+    context = audio;
+    play.disabled = true;
+    stop.disabled = false;
+    await audio.resume();
+    if (context !== audio) return;
+    const tone = audio.createOscillator();
+    const volume = audio.createGain();
+    tone.frequency.value = 600;
+    tone.connect(volume).connect(audio.destination);
+    const unit = 1.2 / Number(speed.value);
+    let time = audio.currentTime + 0.05;
+    volume.gain.value = 0;
+    tone.start(time);
+    let previousTone = false;
+    for (const length of durations(signal.replaceAll(' / ', '/'))) {
+      if (length > 0) {
+        if (previousTone) time += unit;
+        volume.gain.setValueAtTime(0, time);
+        volume.gain.linearRampToValueAtTime(0.12, time + 0.003);
+        time += length * unit;
+        volume.gain.setValueAtTime(0.12, time - 0.003);
+        volume.gain.linearRampToValueAtTime(0, time);
+      } else {
+        time += -length * unit;
+      }
+      previousTone = length > 0;
+    }
+    tone.onended = () => {
+      if (context === audio) halt();
+    };
+    tone.stop(time);
+    report('再生中…');
+  } catch {
+    if (audio && context !== audio) return;
+    halt();
+    report('音声を再生できません。ブラウザの音声設定をご確認ください。', true);
+  }
+};
+copy.onclick = async () => {
+  const value = result.value;
+  if (!value) return;
+  try {
+    await navigator.clipboard.writeText(value);
+    if (result.value === value) report('コピーしました。');
+  } catch {
+    if (result.value !== value) return;
+    result.select();
+    report('コピーできませんでした。選択した結果を手動でコピーしてください。', true);
+  }
+};
+update();
+</script>
+</body>
+</html>

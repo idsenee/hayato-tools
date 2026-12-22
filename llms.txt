@@ -61,6 +61,10 @@
 - [アスペクト比・解像度計算](tools/aspect-ratio-calculator/): アスペクト比の計算をブラウザ内だけで実行。入力データは外部送信されない。
 - [ダミーテキスト生成](tools/lorem-ipsum-generator/): ダミーテキスト生成をブラウザ内だけで実行。入力データは外部送信されない。
 - [YAML⇔JSON変換](tools/yaml-json-converter/): YAMLとJSONの相互変換をブラウザ内だけで実行。入力データは外部送信されない。
+- [モールス信号変換・再生](tools/morse-code-converter/): モールス信号の変換と再生をブラウザ内だけで実行。入力データは外部送信されない。
+- [温度・料理単位変換](tools/temperature-converter/): 温度や料理単位の変換をブラウザ内だけで実行。入力データは外部送信されない。
+- [Gitコマンド生成](tools/git-command-builder/): Gitコマンドの生成をブラウザ内だけで実行。入力データは外部送信されない。
+- [配色パレット生成](tools/color-palette-generator/): 配色パレット生成をブラウザ内だけで実行。入力データは外部送信されない。
 
 ## Machine-readable index
 - [tools.json](tools.json)

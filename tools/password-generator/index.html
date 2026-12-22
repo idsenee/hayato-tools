@@ -1,0 +1,181 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src blob:; base-uri 'none'; form-action 'none'">
+<title>パスワード生成ツール｜ブラウザ完結・外部送信なし</title>
+<meta name="description" content="安全なパスワードをブラウザ内だけで生成。入力データは外部送信されない。">
+<meta property="og:title" content="パスワード生成ツール｜ブラウザ完結・外部送信なし">
+<meta property="og:type" content="website">
+<meta property="og:description" content="安全なパスワードをブラウザ内だけで生成。入力データは外部送信されない。">
+<meta property="og:url" content="https://idsenee.github.io/hayato-tools/tools/password-generator/">
+<link rel="stylesheet" href="../../assets/common.css">
+<script type="application/ld+json">
+{"@context":"https://schema.org","@type":"WebApplication","name":"パスワード生成ツール","applicationCategory":"UtilitiesApplication","operatingSystem":"Any","offers":{"@type":"Offer","price":0,"priceCurrency":"JPY"}}
+</script>
+<style>
+.row {display:flex;align-items:center;flex-wrap:wrap;gap:10px 18px;margin:14px 0}
+input {accent-color:var(--accent)}
+input[type=number],select,textarea {font:inherit;color:inherit;background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:7px}
+input[type=number] {width:5em}
+textarea {width:100%;font:1rem/1.6 monospace;resize:vertical;overflow-wrap:anywhere}
+.primary {flex:1}
+#strength {color:var(--accent)}
+#error {color:var(--error)}
+</style>
+</head>
+<body>
+<header><a href="../../">1日1ツール工房</a></header>
+<main>
+<h1>パスワード生成ツール</h1>
+<p>入力データは外部送信されません。処理はすべてあなたのブラウザ内で行われます。生成履歴は保存しません。</p>
+<section class="card" aria-label="生成設定と結果">
+<div id="settings">
+<label>生成タイプ <select id="mode"><option value="chars">パスワード</option><option value="words">パスフレーズ</option></select></label>
+<div id="chars">
+<div class="row"><label>長さ <input type="number" id="size" min="4" max="128" value="20" required> 文字（4〜128）</label></div>
+<div class="row" id="groups">
+<label><input type="checkbox" checked>英大文字</label>
+<label><input type="checkbox" checked>英小文字</label>
+<label><input type="checkbox" checked>数字</label>
+<label><input type="checkbox" checked>記号</label>
+</div>
+<label><input type="checkbox" id="exclude">紛らわしい文字を除外（0 O o 1 I i l L |）</label>
+</div>
+<div id="words" hidden>
+<div class="row">
+<label>単語数 <input id="lengthWords" type="number" min="2" max="24" value="14" required>（2〜24）</label>
+<label>区切り文字 <select id="sep"><option>-</option><option>_</option><option>.</option><option value=" ">空白</option></select></label>
+</div>
+</div>
+<div class="row"><label>生成数 <input id="count" type="number" min="1" max="100" value="1" required> 個（1〜100）</label></div>
+</div>
+<div id="error" role="alert"></div>
+<strong id="strength" aria-live="polite"></strong>
+<div class="row"><button class="primary" id="generate">生成する</button><button id="copy" disabled>すべてコピー</button></div>
+<textarea id="result" readonly autocomplete="off" spellcheck="false" rows="3" aria-label="生成結果" placeholder="生成結果が1行に1件ずつ表示されます"></textarea>
+<div role="status" id="status"></div>
+</section>
+<h2>使い方</h2>
+<ol>
+<li>パスワードかパスフレーズを選びます。</li>
+<li>長さと文字種、または単語数と区切り文字を設定します。</li>
+<li>生成数を指定して「生成する」を押し、結果をコピーします。</li>
+</ol>
+<h2>よくある質問</h2>
+<dl>
+<dt>強度の bit とは？</dt>
+<dd>1件の生成候補数の底を2とする対数（エントロピー）です。このツールでは60 bit 未満を「低」、60 bit 以上を「中」、80 bit 以上を「高」とする目安です。</dd>
+<dt>選んだ文字種は必ず入りますか？</dt>
+<dd>はい。各種類を最低1文字含みます。パスフレーズでは内蔵の英単語から重複を許して抽選し、固定の区切り文字は強度に含めません。</dd>
+<dt>以前の結果を再表示できますか？</dt>
+<dd>履歴機能はありません。設定変更や再生成で結果は消えます。コピーした内容は端末のクリップボードに残る場合があります。</dd>
+</dl>
+<aside><!-- TODO: サービスごとの文字数・禁止記号ルールを端末内に保存できる有料版 -->
+<a href="#">有料版（準備中）</a>　サービス別の生成ルール保存に対応予定</aside>
+</main>
+<script>
+'use strict';
+const alphabet = ['ABCDEFGHIJKLMNOPQRSTUVWXYZ','abcdefghijklmnopqrstuvwxyz','0123456789','!@#$%^&*()-_=+[]{}:,.?~|'];
+const dictionary = `apple amber anchor arrow atlas autumn bamboo beach berry bird bloom boat bread breeze brick brook
+cabin cactus cake canyon cedar cherry cloud coral crane creek crown dawn deer delta dune eagle
+earth echo elm fern field fire flame flower forest fox frost garden glass grape green grove
+harbor hawk hill honey horse island jade kite lake leaf lemon light lily lotus maple meadow
+mint moon moss mountain ocean olive orange owl palm panda peach pearl pine plum pond rain
+raven reef river rock rose ruby sand seed shell sky snow spring star stone storm sun
+sunset swift tiger train tree tulip valley violet wave whale wind wolf wood zebra zero zinc`.split(/\s+/);
+
+function randomIndex(n) {
+  const byte = new Uint8Array(1);
+  const limit = 256 - 256 % n;
+  do { crypto.getRandomValues(byte); } while (byte[0] >= limit);
+  return byte[0] % n;
+}
+
+// 包除原理で全種類を含む文字列だけを数える。
+function candidates(groups, size) {
+  let total = 0;
+  for (let mask = 1; mask < 2 ** groups.length; mask++) {
+    let width = 0, sign = 1;
+    groups.forEach((group, i) => {
+      if (mask & (1 << i)) width += group.length;
+      else sign *= -1;
+    });
+    total += sign * width ** size;
+  }
+  return total;
+}
+
+function password(groups, size) {
+  const pool = groups.join('');
+  // 条件を満たさない候補は丸ごと引き直し、出現確率を均等に保つ。
+  let chars;
+  do {
+    chars = Array.from({length:size}, () => pool[randomIndex(pool.length)]);
+  } while (!groups.every(group => chars.some(c => group.includes(c))));
+  return chars.join('');
+}
+
+function phrase(size, sep) {
+  return Array.from({length:size}, () => dictionary[randomIndex(dictionary.length)]).join(sep);
+}
+
+const byId = id => document.getElementById(id);
+const result = byId('result'), copy = byId('copy'), generate = byId('generate');
+function validate() {
+  result.value = '';
+  copy.disabled = generate.disabled = true;
+  byId('status').textContent = byId('strength').textContent = '';
+  const words = byId('mode').value === 'words';
+  byId('words').hidden = !words;
+  byId('chars').hidden = words;
+  const lengthInput = byId(words ? 'lengthWords' : 'size');
+  const size = lengthInput.valueAsNumber;
+  const groups = alphabet.filter((_, i) => byId('groups').querySelectorAll('input')[i].checked)
+    .map(group => byId('exclude').checked ? group.replace(/[0Oo1IilL|]/g,'') : group);
+  const error = byId('error');
+  if (!lengthInput.validity.valid) error.textContent = words ? '単語数は2〜24の整数で指定してください。' : '長さは4〜128の整数で指定してください。';
+  else if (!words && !groups.length) error.textContent = '文字種を1つ以上選択してください。';
+  else if (!byId('count').validity.valid) error.textContent = '生成数は1〜100の整数で指定してください。';
+  else {
+    error.textContent = '';
+    const bits = words ? size * Math.log2(dictionary.length) : Math.log2(candidates(groups,size));
+    const level = bits < 60 ? '低' : bits < 80 ? '中' : '高';
+    byId('strength').textContent = `強度の目安　${level}（${bits.toFixed(1)} bit／件）`;
+    generate.disabled = false;
+    return {words, groups, size, count:byId('count').valueAsNumber};
+  }
+}
+
+byId('settings').addEventListener('input',validate);
+generate.onclick = () => {
+  const settings = validate();
+  if (!settings) return;
+  const {words, groups, size, count} = settings;
+  try {
+    result.value = Array.from({length:count}, () =>
+      words ? phrase(size,byId('sep').value) : password(groups,size)).join('\n');
+    copy.disabled = false;
+    byId('status').textContent = count + '件生成しました。';
+  } catch {
+    byId('error').textContent = '生成できませんでした。Web Crypto 対応ブラウザでお試しください。';
+  }
+};
+copy.onclick = async () => {
+  const value = result.value;
+  if (!value) return;
+  try {
+    await navigator.clipboard.writeText(value);
+    if (result.value === value) byId('status').textContent = 'コピーしました。';
+  } catch {
+    if (result.value !== value) return;
+    result.select();
+    byId('status').textContent = '自動コピーできませんでした。選択された結果を手動でコピーしてください。';
+  }
+};
+window.addEventListener('pageshow',validate);
+validate();
+</script>
+</body>
+</html>

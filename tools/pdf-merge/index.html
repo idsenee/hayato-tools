@@ -1,0 +1,200 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>PDF結合ツール｜ブラウザ完結・外部送信なし</title>
+<meta name="description" content="複数のPDFを好きな順に並べて1つに結合。無料で使えてファイルの外部送信はありません。">
+<meta property="og:title" content="PDF結合ツール｜ブラウザ完結・外部送信なし">
+<meta property="og:type" content="website">
+<meta property="og:description" content="複数のPDFをブラウザ内で無料で結合できます。">
+<!-- TODO: 公開URLに置換 -->
+<meta property="og:url" content="https://idsenee.github.io/hayato-tools/tools/pdf-merge/">
+<link rel="stylesheet" href="../../assets/common.css">
+<script type="application/ld+json">
+{"@context":"https://schema.org","@type":"WebApplication","name":"PDF結合ツール","applicationCategory":"UtilitiesApplication","operatingSystem":"Any","offers":{"@type":"Offer","price":0,"priceCurrency":"JPY"}}
+</script>
+<style>
+.bar,li.file {display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap; margin:12px 0}
+#files {padding:0}
+.file {border-top:1px solid var(--line); padding-top:12px}
+.file div {flex:1 1 180px; min-width:0}
+.file button {min-width:44px; padding:7px}
+#merge {width:100%}
+#status {display:block; text-align:center; margin-top:6px}
+[role=alert] {color:var(--error); white-space:pre-line}
+svg {display:block; margin:0 auto 14px; color:var(--accent)}
+</style>
+</head>
+<body>
+<header><a href="../../">1日1ツール工房</a></header>
+<main>
+<h1>PDF結合ツール</h1>
+<p>ファイルは外部サーバーへ送信されません。結合はすべてあなたのブラウザ内で行われます。</p>
+<section class="card" aria-label="PDFの選択と結合">
+  <div class="drop" id="drop">
+    <svg width="50" height="50" viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true">
+      <path d="M11 11H5v32h25v-5"/><path d="M14 4h17l10 10v21H14zM31 4v10h10M20 21h15m-15 6h10"/>
+    </svg>
+    <input id="input" type="file" multiple accept="application/pdf" hidden disabled>
+    <button id="choose" class="primary" disabled>PDFを選択</button>
+    <small>または、ここにドラッグ＆ドロップ</small>
+  </div>
+  <div role="alert" id="errors"></div>
+  <div role="alert" id="warning"></div>
+  <div class="bar"><strong id="summary">選択中 0件</strong><button id="clear" disabled>全クリア</button></div>
+  <ol id="files"></ol>
+  <button class="primary" id="merge" disabled>結合してダウンロード</button>
+  <small id="status" role="status">ライブラリを読み込んでいます…</small>
+</section>
+<h2>使い方</h2>
+<ol>
+  <li>PDFを2つ以上選択します。</li>
+  <li>↑ ↓ で上から順に並べます。</li>
+  <li>「結合してダウンロード」で merged.pdf を保存します。</li>
+</ol>
+<h2>対応形式と制限</h2>
+<p>入力・出力ともにPDFのみです。破損したPDFやパスワード付きPDFは使用できません。大きなファイルは端末のメモリ不足で結合できない場合があります。</p>
+<h2>よくある質問</h2>
+<dl>
+  <dt>ファイルは外部送信されますか？</dt>
+  <dd>いいえ。処理用ライブラリもこのサイト内に同梱しており、PDFは端末内で処理します。</dd>
+  <dt>何ファイルまで結合できますか？</dt>
+  <dd>件数の上限はありません。合計100MB以内が目安です。</dd>
+  <dt>パスワード付きPDFは使えますか？</dt>
+  <dd>使えません。保護されていないPDFをご用意ください。</dd>
+</dl>
+<aside><!-- TODO: 有料版のリンク先確定後に更新 -->
+<a href="#">有料版（準備中）</a>: 一括処理・ページ範囲指定・オフラインZIP版・業務テンプレ集</aside>
+</main>
+<script src="../../assets/vendor/pdf-lib.min.js"></script>
+<script>
+'use strict';
+const byId = id => document.getElementById(id);
+const input = byId('input'), drop = byId('drop'), files = byId('files');
+const choose = byId('choose'), clear = byId('clear'), merge = byId('merge');
+const errors = byId('errors'), statusLine = byId('status');
+const items = [];
+let busy = false;
+
+function render(message = '') {
+  const count = items.length;
+  input.disabled = choose.disabled = busy || !window.PDFLib;
+  clear.disabled = busy || (!count && !errors.textContent);
+  merge.disabled = busy || count < 2;
+  byId('summary').textContent = '選択中 ' + count + '件';
+  byId('warning').textContent = items.reduce((sum, item) => sum + item.file.size, 0) > 100000000
+    ? '合計100MBを超えています。メモリ不足にご注意ください。' : '';
+  statusLine.textContent = message || (count < 2 ? '結合にはPDFが2件以上必要です。' : '上から順に結合します。');
+  files.replaceChildren();
+  items.forEach(({file, pages}, i) => {
+    const row = document.createElement('li');
+    row.className = 'file';
+    const name = document.createElement('div');
+    name.textContent = (i + 1) + '. ' + file.name;
+    const info = document.createElement('small');
+    info.textContent = file.size.toLocaleString('ja-JP') + ' バイト ・ ' + pages + 'ページ';
+    name.append(document.createElement('br'), info);
+    row.append(name);
+    for (const [label, delta, action] of [['↑', -1, '上へ'], ['↓', 1, '下へ'], ['削除', 0, '削除']]) {
+      const button = document.createElement('button');
+      button.textContent = label;
+      button.setAttribute('aria-label', file.name + 'を' + action);
+      button.disabled = busy || i + delta < 0 || i + delta >= count;
+      button.onclick = () => {
+        const [item] = items.splice(i, 1);
+        if (delta) items.splice(i + delta, 0, item);
+        render();
+      };
+      row.append(button);
+    }
+    files.append(row);
+  });
+}
+
+async function read(file) {
+  return PDFLib.PDFDocument.load(await file.arrayBuffer(), {throwOnInvalidObject:true});
+}
+
+async function add(batch) {
+  if (choose.disabled || !batch.length) return;
+  busy = true;
+  errors.textContent = '';
+  render();
+  try {
+    for (const [i, file] of batch.entries()) {
+      statusLine.textContent = '確認中 ' + (i + 1) + ' / ' + batch.length + ' 件';
+      let reason = '';
+      if (file.type ? file.type !== 'application/pdf' : !/\.pdf$/i.test(file.name)) {
+        reason = 'PDF以外は使用できません。';
+      } else {
+        try {
+          const pages = (await read(file)).getPages().length;
+          if (!pages) throw new Error();
+          items.push({file, pages});
+        } catch (error) {
+          reason = error instanceof PDFLib.EncryptedPDFError
+            ? 'パスワード付きPDFは使用できません。' : '破損などでPDFを読み込めません。';
+        }
+      }
+      if (reason) errors.textContent += file.name + '：' + reason + ' このファイルを除外して続行します。\n';
+    }
+  } finally {
+    busy = false;
+    render();
+  }
+}
+
+choose.onclick = () => input.click();
+input.onchange = () => {
+  const batch = Array.from(input.files);
+  input.value = '';
+  add(batch);
+};
+window.ondragover = window.ondrop = event => event.preventDefault();
+drop.ondragover = () => { if (!choose.disabled) drop.classList.add('active'); };
+drop.ondragleave = () => drop.classList.remove('active');
+drop.ondrop = event => {
+  drop.classList.remove('active');
+  add(Array.from(event.dataTransfer.files));
+};
+clear.onclick = () => {
+  items.length = 0;
+  errors.textContent = '';
+  render();
+};
+merge.onclick = async () => {
+  busy = true;
+  render('結合を準備中…');
+  let current = '', result = '';
+  try {
+    const output = await PDFLib.PDFDocument.create();
+    for (const [i, {file}] of items.entries()) {
+      current = file.name;
+      statusLine.textContent = '結合中 ' + (i + 1) + ' / ' + items.length + ' 件';
+      await new Promise(resolve => setTimeout(resolve, 20));
+      const doc = await read(file);
+      const pages = await output.copyPages(doc, doc.getPageIndices());
+      for (const page of pages) output.addPage(page);
+    }
+    current = '';
+    statusLine.textContent = '保存中…';
+    const link = document.createElement('a');
+    link.href = URL.createObjectURL(new Blob([await output.save()], {type:'application/pdf'}));
+    link.download = 'merged.pdf';
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 60000);
+    result = 'merged.pdf のダウンロードを開始しました。';
+  } catch {
+    result = (current ? current + '：' : '') + '結合に失敗し、全体を中止しました。PDFの内容や容量をご確認ください。';
+  } finally {
+    busy = false;
+    render(result);
+  }
+};
+if (window.PDFLib) render();
+else render('ライブラリを読み込めませんでした。ページを再読み込みしてください。');
+</script>
+</body>
+</html>

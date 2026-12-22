@@ -1,0 +1,188 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>llms.txt・OGPメタタグ ジェネレーター｜ブラウザ完結・外部送信なし</title>
+<meta name="description" content="llms.txt・OGPメタタグ・sitemap.xml雛形をブラウザ内だけで生成。入力データは外部送信されません。">
+<meta property="og:title" content="llms.txt・OGPメタタグ ジェネレーター｜ブラウザ完結・外部送信なし">
+<meta property="og:type" content="website">
+<meta property="og:description" content="llms.txt・OGPメタタグ・sitemap.xml雛形をブラウザ内だけで生成。入力データは外部送信されません。">
+<!-- TODO: 公開URLに置換 -->
+<meta property="og:url" content="https://idsenee.github.io/hayato-tools/tools/llms-txt-generator/">
+<link rel="stylesheet" href="../../assets/common.css">
+<script type="application/ld+json">
+{"@context":"https://schema.org","@type":"WebApplication","name":"llms.txt・OGPメタタグ ジェネレーター","applicationCategory":"DeveloperApplication","operatingSystem":"Any","offers":{"@type":"Offer","price":0,"priceCurrency":"JPY"}}
+</script>
+<style>
+input,textarea {display:block;width:100%;min-width:0;font:inherit;color:inherit;background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:8px;margin:4px 0 12px}
+.bar,.row {display:flex;align-items:center;gap:8px;flex-wrap:wrap;justify-content:space-between;margin-bottom:12px}
+.bar h2 {margin:0}
+.row {border-top:1px solid var(--line);padding-top:12px}
+.row input {flex:1 1 145px;margin:0}
+.row input[type=url] {flex-grow:2}
+#tabs button {flex:1;padding:8px 4px;font-size:.88rem}
+[aria-pressed=true] {background:var(--accent);color:var(--paper)}
+#result {font:14px/1.65 monospace}
+#warning {color:var(--error)}
+@media(max-width:540px){.row input {flex-basis:100%}}
+</style>
+</head>
+<body>
+<header><a href="../../">1日1ツール工房</a></header>
+<main>
+<h1>llms.txt・OGPメタタグ ジェネレーター</h1>
+<p>入力データは外部送信されません。localStorageにも保存しません。</p>
+<section class="card" id="editor">
+<div class="bar"><h2>サイト情報</h2><button id="sample">サンプルを入力</button></div>
+<label>サイト名<input id="siteName" required></label>
+<label>概要<textarea id="summary" rows="2"></textarea></label>
+<label>サイトURL<input type="url" id="url" placeholder="https://example.com/" required></label>
+<label>著者 / 運営者<input id="author"></label>
+<label>OGP画像URL（任意）<input type="url" id="picture" placeholder="https://example.com/cover.png"></label>
+<div class="bar"><h2>ページ一覧</h2><button id="add">＋ ページを追加</button></div>
+<div id="pages"></div>
+<template id="page">
+<div class="row">
+<input aria-label="タイトル" placeholder="タイトル">
+<input aria-label="ページURL" type="url" placeholder="https://">
+<input aria-label="説明" placeholder="説明">
+<button>削除</button>
+</div>
+</template>
+<label>任意セクション（llms.txt用）<textarea id="extra" rows="3" placeholder="## 利用条件&#10;引用時は出典を明記してください。"></textarea></label>
+</section>
+<section class="card">
+<div class="bar" id="tabs" role="group" aria-label="出力形式">
+<button>llms.txt</button><button>メタタグ</button><button>sitemap.xml</button>
+</div>
+<div id="warning" role="alert"></div>
+<label><strong id="filename"></strong><textarea id="result" readonly rows="13" spellcheck="false"></textarea></label>
+<div class="bar"><button id="copy">コピー</button><button class="primary" id="download">ダウンロード</button></div>
+<div role="status" id="message"></div>
+</section>
+<h2>使い方</h2>
+<ol>
+<li>サイト名とHTTPSのURLを入力し、概要や運営者を記入します。</li>
+<li>紹介するページを1行ずつ追加し、必要に応じて任意セクションをMarkdownで記入します。</li>
+<li>出力タブを選び、内容を確認してコピーまたはダウンロードします。</li>
+</ol>
+<h2>よくある質問</h2>
+<dl>
+<dt>llms.txtとは何ですか？</dt><dd>AIがサイトの概要や主要ページを把握しやすいようにまとめるMarkdown形式の案内ファイルです。</dd>
+<dt>生成したファイルはどこに置きますか？</dt><dd>llms.txtとsitemap.xmlはサイトのルートに置きます。メタタグは既存タグとの重複を確認し、HTMLのhead内に貼り付けます。</dd>
+<dt>画像URLは必要ですか？</dt><dd>未入力でも生成できます。SNSで画像を表示したい場合は公開済みの画像URLを指定してください。</dd>
+</dl>
+<!-- TODO: 有料版の公開後にリンクを更新 -->
+<aside><a href="#">有料版（予定）</a>　サイトマップ一括生成・多言語版・robots.txtセット</aside>
+</main>
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+const value = id => $(id).value.trim();
+const formats = [['llms.txt','text/plain'],['meta-tags.html','text/html'],['sitemap.xml','application/xml']];
+let active = 0;
+
+function escapeMarkup(text) {
+  const entities = {'&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&apos;'};
+  return text.replace(/[&<>"']/g, c => entities[c]);
+}
+function https(text) {
+  if (!/^https:\/\/[^/?#\\]/i.test(text) || /[\s\\\x00-\x1f]/.test(text)) return false;
+  try { return new URL(text).protocol === 'https:'; } catch { return false; }
+}
+function generate(name, description, url, author, image, pages, extra) {
+  const links = pages.map(([title,href,note]) => {
+    const label = title.replace(/[\\[\]]/g,'\\$&');
+    const target = href.replace(/\(/g,'%28').replace(/\)/g,'%29');
+    return '- [' + label + '](' + target + ')' + (note ? ': ' + note : '');
+  });
+  const markdown = ['# '+name, description && '> '+description.replace(/\n/g,'\n> '),
+    url, author && '運営者：'+author, links.length && '## ページ一覧\n'+links.join('\n'), extra]
+    .filter(Boolean).join('\n\n');
+
+  const schema = {'@context':'https://schema.org','@type':'WebSite',name,url,description,
+    author:author || undefined,image:image || undefined};
+  const json = JSON.stringify(schema,null,2).replace(/</g,'\\u003c');
+  const fields = [
+    ['description',description],['author',author],['og:type','website'],['og:site_name',name],
+    ['og:title',name],['og:url',url],['og:description',description],['og:image',image],
+    ['twitter:card',image ? 'summary_large_image' : 'summary'],['twitter:title',name],
+    ['twitter:description',description],['twitter:image',image]
+  ];
+  const tags = fields.filter(([,v]) => v).map(([key,v]) =>
+    '<meta '+(key.startsWith('og:') ? 'property' : 'name')+'="'+key+'" content="'+escapeMarkup(v)+'">');
+  const html = ['<title>'+escapeMarkup(name)+'</title>', ...tags,
+    '<script type="application/ld+json">',json,'<\/script>'].join('\n');
+
+  const urls = new Set([url,...pages.map(row => row[1])]);
+  const xml = ['<?xml version="1.0" encoding="UTF-8"?>',
+    '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">',
+    ...Array.from(urls, href => '  <url><loc>'+escapeMarkup(new URL(href).href)+'</loc></url>'),
+    '</urlset>'].join('\n');
+  return [markdown,html,xml].map(text => text+'\n');
+}
+
+function render() {
+  $('message').textContent = '';
+  $('filename').textContent = formats[active][0];
+  Array.from($('tabs').children).forEach((tab,i) => tab.setAttribute('aria-pressed',String(i === active)));
+  const rows = Array.from($('pages').children, row =>
+    Array.from(row.querySelectorAll('input'), field => field.value.trim()));
+  const errors = [];
+  if (!value('siteName')) errors.push('サイト名を入力してください。');
+  if (!https(value('url'))) errors.push('サイトURLは https:// で始まる有効なURLを指定してください。');
+  if (value('picture') && !https(value('picture'))) errors.push('画像URLは https:// から入力してください。');
+  rows.forEach(([title,href,note],i) => {
+    if ((title || href || note) && (!title || !https(href)))
+      errors.push((i+1)+'行目にタイトルと https:// から始まる有効なURLを入力してください。');
+  });
+  $('warning').textContent = errors.join(' ');
+  $('copy').disabled = $('download').disabled = errors.length > 0;
+  $('result').value = errors.length ? '' : generate(value('siteName'),value('summary'),value('url'),
+    value('author'),value('picture'),rows.filter(row => row[0]),value('extra'))[active];
+}
+function addPage(data = []) {
+  const row = $('page').content.firstElementChild.cloneNode(true);
+  row.querySelectorAll('input').forEach((field,i) => field.value = data[i] || '');
+  row.querySelector('button').onclick = () => { row.remove(); render(); };
+  $('pages').append(row);
+}
+$('add').onclick = () => addPage();
+$('editor').oninput = render;
+$('sample').onclick = () => {
+  $('siteName').value = '森の図書室';
+  $('summary').value = '自然と暮らしの本を紹介します。';
+  $('url').value = 'https://example.com/';
+  $('author').value = '図書室編集部';
+  $('picture').value = 'https://example.com/cover.png';
+  $('extra').value = '## お知らせ\n毎週月曜日に更新します。';
+  $('pages').replaceChildren();
+  addPage(['新着図書','https://example.com/books/','今月のおすすめ']);
+  addPage(['利用案内','https://example.com/guide/','開館時間とアクセス']);
+  render();
+};
+Array.from($('tabs').children).forEach((tab,i) => tab.onclick = () => { active = i; render(); });
+$('copy').onclick = async () => {
+  try {
+    await navigator.clipboard.writeText($('result').value);
+    $('message').textContent = 'コピーしました。';
+  } catch {
+    $('result').select();
+    $('message').textContent = '選択したテキストを手動でコピーしてください。';
+  }
+};
+$('download').onclick = () => {
+  const [filename,type] = formats[active];
+  const link = document.createElement('a');
+  link.download = filename;
+  link.href = URL.createObjectURL(new Blob([$('result').value],{type:type+';charset=utf-8'}));
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href),10000);
+};
+addPage();
+render();
+</script>
+</body>
+</html>

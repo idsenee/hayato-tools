@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="ja">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>1日1ツール工房</title>
+<link rel="stylesheet" href="assets/common.css">
+<!-- TODO: サイト名は仮称 -->
+<header>1日1ツール工房</header>
+<main>
+  <h1>ツール一覧</h1>
+  <p>全ツール外部送信なし・ブラウザ完結</p>
+  <div id="tools">
+    <a class="card" href="tools/pdf-merge/">
+      <h2>PDF結合ツール</h2>
+      <p>複数のPDFをブラウザ内だけで結合してダウンロード。ファイルは外部サーバーへ送信されない。</p>
+    </a>
+  </div>
+</main>
+<script>
+const list = document.querySelector('#tools');
+fetch('tools.json').then(response => response.json()).then(({tools}) => {
+  const cards = tools.map(tool => {
+    const card = list.firstElementChild.cloneNode(true);
+    card.href = tool.path;
+    card.querySelector('h2').textContent = tool.name;
+    card.querySelector('p').textContent = tool.description;
+    return card;
+  });
+  if (cards.length) list.replaceChildren(...cards);
+}).catch(() => { /* 静的カードを維持 */ });
+</script>
+</html>

@@ -1,0 +1,172 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>原価率・粗利・販売価格 逆算計算機｜ブラウザ完結・外部送信なし</title>
+<meta name="description" content="原価・手数料・目標粗利率から販売価格を逆算。入力データは外部送信されない。">
+<meta property="og:title" content="原価率・粗利・販売価格 逆算計算機｜ブラウザ完結・外部送信なし">
+<meta property="og:type" content="website">
+<meta property="og:description" content="原価・手数料・目標粗利率から販売価格を逆算。入力データは外部送信されない。">
+<!-- TODO: 公開URLに置換 -->
+<meta property="og:url" content="https://idsenee.github.io/hayato-tools/tools/margin-fee-calculator/">
+<link rel="stylesheet" href="../../assets/common.css">
+<script type="application/ld+json">
+{"@context":"https://schema.org","@type":"WebApplication","name":"原価率・粗利・販売価格 逆算計算機","applicationCategory":"BusinessApplication","operatingSystem":"Any","offers":{"@type":"Offer","price":0,"priceCurrency":"JPY"}}
+</script>
+<style>
+.grid {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+input,select {display:block;width:100%;font:inherit;color:inherit;background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:9px;margin-top:4px}
+label,small {font-size:.9rem}
+.wide {grid-column:1/-1}
+#results {font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+#results div {display:flex;flex-wrap:wrap;justify-content:space-between;gap:6px;padding:9px 0;border-bottom:1px solid var(--line)}
+#results div:first-child {background:var(--wash);color:var(--accent);font-size:1.2rem;padding:12px;border-radius:10px}
+#error {color:var(--error)}
+summary {cursor:pointer;font-weight:bold}
+@media(max-width:540px){.grid {grid-template-columns:minmax(0,1fr)}}
+</style>
+</head>
+<body>
+<header><a href="../../">1日1ツール工房</a></header>
+<main>
+<h1>原価率・粗利・販売価格 逆算計算機</h1>
+<p>販売価格を変えて利益を確認し、目標から必要な価格を逆算できます。入力データは外部送信されません。</p>
+<section class="card grid" id="fields">
+<h2 class="wide">販売条件</h2>
+<label>金額の入力基準<select id="basis"><option>税込</option><option>税抜</option></select></label>
+<label>税率<select id="tax"><option value="10">10%</option><option value="8">8%</option><option value="0">0%</option></select></label>
+<label>原価（円）<input id="cost" type="number" min="0" value="1200"></label>
+<label>販売価格（円）<input id="price" type="number" min="1" value="2000"></label>
+<label>手数料プリセット（目安）<select id="preset">
+<option value="">手入力</option><option value="10" selected>メルカリ 10%</option>
+<option value="15">Amazon 15%</option><option value="5">楽天 5%</option>
+<option value="6.6">BASE 6.6%</option><option value="22">ココナラ 22%</option>
+<option value="10">note 10%</option><option value="12">Brain 12%</option>
+</select></label>
+<label>販売手数料率（%）<input id="fee" type="number" min="0" step="any" value="10"></label>
+<small class="wide">各率は試算用の目安です。最新の料率・決済費用は各公式サイトで確認し、固定費はその他費用に加えてください。</small>
+<label>送料・その他費用（円）<input id="extra" type="number" min="0" value="200"></label>
+<label>目標粗利率（%）<input id="margin" type="number" min="0" step="any" value="40"></label>
+<label>目標利益額（円）<input id="profit" type="number" min="0" value="400"></label>
+<label>目標手取り額（円）<input id="net" type="number" min="0" value="1800"></label>
+</section>
+<section class="card">
+<h2>計算結果</h2>
+<p id="error" role="alert"></p>
+<div id="results" aria-live="polite"></div>
+<button class="primary" id="copy">結果をコピー</button> <span id="status" role="status"></span>
+</section>
+<details class="card" open>
+<summary>計算式と端数処理</summary>
+<ul>
+<li>粗利額 ＝ 販売価格 − 原価</li>
+<li>粗利率・原価率 ＝ 粗利額・原価 ÷ 販売価格 × 100</li>
+<li>手数料額 ＝ 販売価格 × 手数料率</li>
+<li>手取り ＝ 販売価格 − 手数料額</li>
+<li>利益額 ＝ 手取り − 原価 − 送料・その他費用</li>
+<li>粗利率から逆算 ＝ 原価 ÷（1 − 目標粗利率）</li>
+<li>利益から逆算 ＝（原価 ＋ 送料・その他費用 ＋ 目標利益額）÷（1 − 手数料率）</li>
+<li>手取りから逆算 ＝ 目標手取り額 ÷（1 − 手数料率）</li>
+</ul>
+<p>率は小数に換算します。途中で丸めず、表示は円単位で四捨五入、逆算価格は最低1円で切り上げます。税込価格 ＝ 税抜価格 ×（1 ＋ 税率）。</p>
+</details>
+<h2>使い方</h2>
+<ol><li>税込・税抜と税率を選び、同じ基準で原価と販売価格を入力します。</li>
+<li>手数料率を選ぶか入力し、送料などを加えます。</li>
+<li>目標を入力して逆算価格を確認し、結果をコピーします。</li></ol>
+<h2>よくある質問</h2>
+<dl>
+<dt>粗利と利益の違いは？</dt><dd>粗利から販売手数料と送料などを引いた額を利益としています。</dd>
+<dt>手取りには送料も含めますか？</dt><dd>手取りは手数料だけを引いた入金額です。送料を考慮する場合は目標利益額を使います。</dd>
+<dt>税込・税抜を切り替えるとどうなりますか？</dt><dd>入力値をそのまま選択した基準で扱います。税率は販売価格の併記用に使い、納税額は計算しません。</dd>
+</dl>
+<aside><!-- TODO: 有料版の商品URLに置換 -->
+<a href="#">有料版（準備中）</a> 商品一括計算・CSV入出力・価格表テンプレ</aside>
+</main>
+<script>
+const get = id => document.getElementById(id);
+const yen = n => Math.round(n).toLocaleString('ja-JP') + '円';
+const percent = n => n.toLocaleString('ja-JP', {maximumFractionDigits:2}) + '%';
+
+function calculate({cost,price,fee,extra,margin,profit,net}) {
+  if (price === 0) throw Error('販売価格は1円以上にしてください。');
+  if (fee >= 100 || margin >= 100) throw Error('販売手数料率と目標粗利率は100%未満にしてください。');
+  const gross = price - cost;
+  const charge = price * fee / 100;
+  const payout = price - charge;
+  function required(amount, rate) {
+    const value = amount * 100 / (100 - rate);
+    if (!Number.isSafeInteger(Math.ceil(value))) throw Error('逆算価格が大きすぎます。');
+    return Math.max(1, Math.ceil(value));
+  }
+  return {gross, charge, payout, income:payout-cost-extra,
+    grossRate:gross/price*100, costRate:cost/price*100,
+    byMargin:required(cost,margin), byProfit:required(cost+extra+profit,fee),
+    byNet:required(net,fee)};
+}
+
+const fields = get('fields');
+const results = get('results');
+const copy = get('copy');
+function update() {
+  results.replaceChildren();
+  get('error').textContent = get('status').textContent = '';
+  copy.disabled = true;
+  try {
+    const values = {};
+    for (const input of fields.querySelectorAll('input')) {
+      const n = input.valueAsNumber;
+      if (!Number.isFinite(n) || n < 0 || n > Number.MAX_SAFE_INTEGER || input.validity.stepMismatch)
+        throw Error(input.labels[0].textContent + 'に0以上の数値を入力してください。金額は整数です。');
+      values[input.id] = n;
+    }
+    const r = calculate(values);
+    const basis = get('basis').value;
+    const tax = Number(get('tax').value);
+    const prices = n => basis === '税込'
+      ? '税込 ' + yen(n) + ' ／ 税抜 ' + yen(n*100/(100+tax))
+      : '税抜 ' + yen(n) + ' ／ 税込 ' + yen(n*(100+tax)/100);
+    function row(label,value) {
+      const line = document.createElement('div');
+      const strong = document.createElement('strong');
+      strong.textContent = value;
+      line.append(label + ' ', strong);
+      results.append(line);
+    }
+    row('利益額（'+basis+'）',yen(r.income));
+    row('販売価格',prices(values.price));
+    row('粗利額',yen(r.gross));
+    row('粗利率',percent(r.grossRate));
+    row('原価率',percent(r.costRate));
+    row('手数料額',yen(r.charge));
+    row('手取り',yen(r.payout));
+    const heading = document.createElement('h3');
+    heading.textContent = '目標別の必要販売価格';
+    results.append(heading);
+    row('粗利率 '+percent(values.margin),prices(r.byMargin));
+    row('利益 '+yen(values.profit),prices(r.byProfit));
+    row('手取り '+yen(values.net),prices(r.byNet));
+    copy.disabled = false;
+  } catch (error) {
+    get('error').textContent = error.message;
+  }
+}
+fields.addEventListener('input', ({target}) => {
+  if (target.id === 'preset' && target.value) get('fee').value = target.value;
+  if (target.id === 'fee') get('preset').value = '';
+  update();
+});
+copy.addEventListener('click', async () => {
+  try {
+    await navigator.clipboard.writeText(results.innerText);
+    get('status').textContent = 'コピーしました。';
+  } catch {
+    get('status').textContent = '結果を選択して手動でコピーしてください。';
+  }
+});
+update();
+</script>
+</body>
+</html>

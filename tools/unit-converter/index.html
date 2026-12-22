@@ -1,0 +1,194 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'self' 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>単位変換ツール｜ブラウザ完結・外部送信なし</title>
+<meta name="description" content="長さ・重さ・温度・データ量などの単位変換をブラウザ内だけで実行。入力データは外部送信されない。">
+<meta property="og:title" content="単位変換ツール｜ブラウザ完結・外部送信なし">
+<meta property="og:type" content="website">
+<meta property="og:description" content="8カテゴリの単位を双方向に変換。坪・畳などの早見表付き。">
+<meta property="og:url" content="https://idsenee.github.io/hayato-tools/tools/unit-converter/">
+<link rel="stylesheet" href="../../assets/common.css">
+<script type="application/ld+json">
+{"@context":"https://schema.org","@type":"WebApplication","name":"単位変換ツール","applicationCategory":"UtilitiesApplication","operatingSystem":"Any","offers":{"@type":"Offer","price":0,"priceCurrency":"JPY"}}
+</script>
+<style>
+.pair {display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:12px;margin:18px 0}
+.pair div {min-width:0}
+input,select {font:inherit;color:inherit;background:var(--paper);border:1px solid var(--line);border-radius:9px;padding:10px;width:100%}
+input {font-size:1.25rem;font-weight:bold;margin-top:6px}
+input[aria-invalid=true] {border-color:var(--error)}
+#category {width:auto;margin-left:10px}
+#result, .pair b {color:var(--accent)}
+#result {display:block;background:var(--wash);padding:12px;border-radius:10px;margin-bottom:12px;font-weight:bold;overflow-wrap:anywhere}
+#error {color:var(--error)}
+table {width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+th,td {padding:7px;border-bottom:1px solid var(--line);text-align:left}
+td {text-align:right;overflow-wrap:anywhere}
+@media(max-width:560px){
+  .pair {grid-template-columns:100%;gap:4px}
+  .pair b {text-align:center}
+}
+</style>
+</head>
+<body>
+<header><a href="../../">1日1ツール工房</a></header>
+<main>
+<h1>単位変換ツール</h1>
+<p>入力データは外部送信されません。処理はすべてあなたのブラウザ内で行われます。</p>
+<section class="card" aria-label="単位変換">
+<label>カテゴリ<select id="category"></select></label>
+<div class="pair">
+  <div><select aria-label="単位1"></select><input aria-label="数値1" inputmode="decimal" value="1"></div>
+  <b aria-hidden="true">＝</b>
+  <div><select aria-label="単位2"></select><input aria-label="数値2" inputmode="decimal"></div>
+</div>
+<div id="error" role="alert"></div>
+<output id="result">どちらかの欄に数値を入力してください。</output>
+<button class="primary" id="copy" disabled>結果をコピー</button>
+<small id="status" role="status"></small>
+</section>
+<h2>換算表</h2>
+<table aria-label="入力値の換算表"><tbody id="rows"></tbody></table>
+<h2>よく使う換算の早見表</h2>
+<table aria-label="よく使う換算の早見表">
+<tr><th>1 インチ</th><td>2.54 cm</td></tr>
+<tr><th>1 フィート</th><td>30.48 cm</td></tr>
+<tr><th>1 ポンド</th><td>約 453.592 g</td></tr>
+<tr><th>1 坪</th><td>約 3.30579 m²</td></tr>
+<tr><th>1 畳</th><td>1.62 m²（目安）</td></tr>
+<tr><th>1 L</th><td>1,000 mL</td></tr>
+<tr><th>0 °C</th><td>32 °F</td></tr>
+<tr><th>1 m/s</th><td>3.6 km/h</td></tr>
+<tr><th>1 GiB</th><td>1,024 MiB</td></tr>
+<tr><th>1 日</th><td>24 時間</td></tr>
+</table>
+<h2>使い方</h2>
+<ol>
+<li>カテゴリと2つの単位を選びます。</li>
+<li>どちらかの欄に数値を入力すると、もう一方の欄と換算表が更新されます。</li>
+<li>「結果をコピー」で換算後の数値と単位をコピーします。</li>
+</ol>
+<h2>よくある質問</h2>
+<dl>
+<dt>坪と畳の基準は？</dt><dd>1坪は400/121 m²、1畳は1.62 m²として計算します。畳の実寸は地域や規格で異なります。</dd>
+<dt>GBとGiBの違いは？</dt><dd>1 GBは1,000³バイト、1 GiBは1,024³バイトです。</dd>
+<dt>表示の精度は？</dt><dd>換算結果は有効数字最大12桁に丸めます。非常に大きい値や小さい値は指数表記になります。</dd>
+</dl>
+<aside>
+<!-- TODO: 複数行の数値を一括換算してCSVで保存できる有料版を追加 -->
+<a href="#">有料版（準備中）</a> 一括換算とCSV保存に対応予定です。
+</aside>
+</main>
+<script>
+'use strict';
+// 各単位の基準単位に対する倍率。温度のみ原点の補正が必要。
+const groups = {
+  長さ: {インチ:0.0254, cm:0.01, mm:0.001, m:1, km:1000, フィート:0.3048, ヤード:0.9144, マイル:1609.344},
+  重さ: {ポンド:0.45359237, kg:1, g:0.001, mg:1e-6, t:1000, オンス:0.028349523125},
+  面積: {坪:400/121, 'm²':1, 畳:1.62, 'cm²':0.0001, ha:10000, 'km²':1e6},
+  体積: {L:1, mL:0.001, 'cm³':0.001, 'm³':1000},
+  温度: {'°C':1, '°F':5/9, K:1},
+  速度: {'km/h':1/3.6, 'm/s':1, mph:0.44704, ノット:1852/3600},
+  データ量: {GB:1e9, MB:1e6, bit:0.125, B:1, kB:1000, TB:1e12, KiB:1024, MiB:1024**2, GiB:1024**3, TiB:1024**4},
+  時間: {時間:3600, 分:60, 秒:1, ミリ秒:0.001, 日:86400, 週:604800}
+};
+const freezing = {'°C':0, '°F':32, K:273.15};
+const absoluteZero = {'°C':-273.15, '°F':-459.67, K:0};
+function convert(value, units, from, to) {
+  if (from === to) return value;
+  const scale = units[from] / units[to];
+  if (units !== groups.温度) return value * scale;
+  if (value === absoluteZero[from]) return absoluteZero[to];
+  const result = (value - freezing[from]) * scale + freezing[to];
+  return Math.abs(result) < 1e-13 ? 0 : result;
+}
+const byId = id => document.getElementById(id);
+const category = byId('category');
+const selectors = document.querySelectorAll('.pair select');
+const inputs = document.querySelectorAll('input');
+const rows = byId('rows');
+const copy = byId('copy');
+const feedback = byId('status');
+let source = 0;
+
+function update() {
+  const input = inputs[source];
+  const target = inputs[1-source];
+  const raw = input.value.trim();
+  const value = Number(raw);
+  const units = groups[category.value];
+  const from = selectors[source].value;
+  const to = selectors[1-source].value;
+  rows.replaceChildren();
+  target.value = '';
+  copy.disabled = true;
+  feedback.textContent = '';
+  byId('result').textContent = 'どちらかの欄に数値を入力してください。';
+  let error = '';
+  if (raw && (!/^[+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?$/i.test(raw) || !Number.isFinite(value))) {
+    error = '半角数字で有限の数値を入力してください。';
+  } else if (units === groups.温度 && value < absoluteZero[from]) {
+    error = '絶対零度以上の温度を入力してください。';
+  } else if (value === 0 && /[1-9]/.test(raw.split(/e/i)[0])) {
+    error = '数値が小さすぎます。';
+  }
+  const results = {};
+  if (raw && !error) {
+    for (const unit of Object.keys(units)) {
+      const n = convert(value, units, from, unit);
+      if (!Number.isFinite(n) || (units !== groups.温度 && value !== 0 && n === 0)) {
+        error = '換算表の計算可能な範囲を超えています。';
+        break;
+      }
+      results[unit] = String(Number(n.toPrecision(12)));
+    }
+  }
+  byId('error').textContent = error;
+  target.removeAttribute('aria-invalid');
+  input.setAttribute('aria-invalid', String(Boolean(error)));
+  if (error) byId('result').textContent = '入力値を確認してください。';
+  if (!raw || error) return;
+
+  target.value = results[to];
+  byId('result').textContent = raw + ' ' + from + ' → ' + target.value + ' ' + to;
+  copy.disabled = false;
+  for (const [unit, number] of Object.entries(results)) {
+    const row = rows.insertRow();
+    const label = document.createElement('th');
+    label.scope = 'row';
+    label.textContent = unit;
+    row.append(label);
+    row.insertCell().textContent = number;
+  }
+}
+function changeCategory() {
+  selectors.forEach((select, index) => {
+    select.replaceChildren();
+    for (const name of Object.keys(groups[category.value])) select.add(new Option(name, name));
+    select.selectedIndex = index;
+  });
+  update();
+}
+for (const name of Object.keys(groups)) category.add(new Option(name, name));
+category.onchange = changeCategory;
+selectors.forEach(select => select.onchange = update);
+inputs.forEach((input, index) => input.oninput = () => {
+  source = index;
+  update();
+});
+copy.onclick = async () => {
+  const index = 1-source;
+  try {
+    await navigator.clipboard.writeText(inputs[index].value + ' ' + selectors[index].value);
+    feedback.textContent = 'コピーしました。';
+  } catch {
+    feedback.textContent = 'コピーできませんでした。結果を選択してコピーしてください。';
+  }
+};
+changeCategory();
+</script>
+</body>
+</html>

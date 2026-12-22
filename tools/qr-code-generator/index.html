@@ -1,0 +1,208 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>QRコード生成ツール｜ブラウザ完結・外部送信なし</title>
+<meta name="description" content="URLやWi-Fi情報をブラウザ内だけでQRコードに変換。色を指定してSVG・PNGで無料保存できます。">
+<meta property="og:title" content="QRコード生成ツール｜ブラウザ完結・外部送信なし">
+<meta property="og:type" content="website">
+<meta property="og:description" content="URLやWi-Fi情報をブラウザ内だけでQRコードに変換。色を指定してSVG・PNGで無料保存できます。">
+<!-- TODO: 公開URLに置換 -->
+<meta property="og:url" content="https://idsenee.github.io/hayato-tools/tools/qr-code-generator/">
+<link rel="stylesheet" href="../../assets/common.css">
+<script type="application/ld+json">
+{"@context":"https://schema.org","@type":"WebApplication","name":"QRコード生成ツール","applicationCategory":"UtilitiesApplication","operatingSystem":"Any","offers":{"@type":"Offer","price":0,"priceCurrency":"JPY"}}
+</script>
+<style>
+.grid,.row{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.grid{gap:28px}
+label{display:block;margin-bottom:10px;font-size:.92rem;font-weight:600}
+input,select,textarea{display:block;width:100%;min-width:0;border:1px solid var(--line);border-radius:8px;padding:8px;background:var(--paper);color:inherit;font:16px system-ui;margin-top:4px}
+textarea{resize:vertical}
+.color{display:flex;gap:4px}
+input[type=color]{width:40px;flex:none;height:40px;padding:3px}
+.result{text-align:center}
+#preview{display:grid;place-items:center;aspect-ratio:1;background:var(--wash);border-radius:14px;margin:10px auto 16px;padding:12px;max-width:320px;color:var(--muted)}
+svg{width:100%;height:auto}
+button{width:100%;margin-bottom:8px}
+[role=alert]{color:var(--error)}
+@media(max-width:690px){.grid{grid-template-columns:100%;gap:8px}}
+</style>
+</head>
+<body>
+<header><a href="../../">1日1ツール工房</a></header>
+<main>
+<h1>QRコード生成ツール</h1>
+<p>入力データは外部送信されません。Wi-Fiパスワードもブラウザ内だけで処理します。</p>
+<div class="card grid" id="editor">
+<div>
+<label>プリセット<select id="mode">
+<option value="url">URL</option><option value="text">テキスト</option><option value="wifi">Wi-Fi</option><option value="mail">メール</option><option value="tel">電話</option>
+</select></label>
+<div id="url"><label>URL<input type="url" id="link" placeholder="https://example.com/" value="https://example.com/"></label></div>
+<div id="text" hidden><label>テキスト<textarea rows="4" id="message"></textarea></label></div>
+<div id="wifi" hidden>
+<label>ネットワーク名（SSID）<input id="ssid"></label>
+<label>暗号化方式<select id="auth"><option value="WPA">WPA / WPA2</option><option>WEP</option><option value="nopass">なし</option></select></label>
+<label id="passLabel">パスワード<input id="pass" type="password" autocomplete="off"></label>
+<p>QRコードを読み取るとパスワードが分かります。共有先にご注意ください。</p>
+</div>
+<div id="mail" hidden><label>メールアドレス<input id="address" type="email" placeholder="info@example.com"></label></div>
+<div id="tel" hidden><label>電話番号<input id="phone" type="tel" placeholder="03-1234-5678"></label></div>
+<small id="count"></small>
+<hr style="border:0;border-top:1px solid var(--line);margin:18px 0">
+<div class="row">
+<label>誤り訂正レベル<select id="level"><option>L</option><option selected>M</option><option>Q</option><option>H</option></select></label>
+<label>余白（セル）<input type="number" id="margin" min="0" max="32" value="4"></label>
+</div>
+<label>サイズ（px）<input type="number" id="size" min="64" max="4096" value="512"></label>
+<div class="row">
+<label>前景色<span class="color"><input type="color" id="inkPicker" aria-label="前景色を選択"><input id="ink" value="#000000" aria-label="前景色の16進値"></span></label>
+<label>背景色<span class="color"><input type="color" id="paperPicker" value="#ffffff" aria-label="背景色を選択"><input id="paper" value="#ffffff" aria-label="背景色の16進値"></span></label>
+</div>
+</div>
+<div class="result">
+<strong>プレビュー</strong>
+<div id="preview"></div>
+<div role="alert" id="error"></div>
+<button class="primary" id="png">PNGを保存</button>
+<div class="row"><button id="svg">SVGを保存</button><button id="copy">画像をコピー</button></div>
+<small role="status" id="status"></small>
+</div>
+</div>
+<h2>使い方</h2>
+<ol><li>プリセットを選び、サンプルURLを自分のURLに置き換えるか、必要な情報を入力します。</li>
+<li>サイズや色、余白を調整し、スマートフォンで読み取りを確認します。</li>
+<li>PNG・SVGで保存するか、画像をコピーして貼り付けます。</li></ol>
+<h2>よくある質問</h2>
+<dl>
+<dt>何文字まで入りますか？</dt><dd>UTF-8での上限目安は L 2953、M 2331、Q 1663、H 1273 バイトです。日本語は多くの場合1文字3バイトで、プリセットの記号も含みます。</dd>
+<dt>読み取りにくいときは？</dt><dd>白地に黒、余白4セル以上を試してください。印刷時の汚れに備えるには誤り訂正をMからQやHに上げます。</dd>
+<dt>PNGとSVGの違いは？</dt><dd>PNGは指定したピクセル数の画像です。SVGは拡大しても輪郭が滑らかで印刷に向いています。</dd>
+</dl>
+<aside><!-- TODO: 有料版のURLに差し替え -->
+<a href="#">有料版（準備中）</a>　ロゴ入りQR・一括生成CSV・デザイン枠テンプレ</aside>
+</main>
+<script src="../../assets/vendor/qrcode.js"></script>
+<script>
+'use strict';
+const el = id => document.getElementById(id);
+const value = id => el(id).value;
+const levels = {L:1,M:0,Q:3,H:2};
+const limits = {L:2953,M:2331,Q:1663,H:1273};
+const wifiEscape = s => s.replace(/[\\;,":]/g, '\\$&');
+
+function payload() {
+  switch (value('mode')) {
+    case 'text': return value('message');
+    case 'url': return value('link').trim();
+    case 'mail': return value('address') && 'mailto:' + value('address').replace(/[%?#]/g, encodeURIComponent);
+    case 'tel': {
+      const number = value('phone').replace(/[\s()-]/g,'');
+      return number && 'tel:' + number;
+    }
+    case 'wifi': {
+      const open = value('auth') === 'nopass';
+      if (!value('ssid') || (!open && !value('pass'))) return '';
+      return 'WIFI:T:' + value('auth') + ';S:' + wifiEscape(value('ssid')) +
+        (open ? '' : ';P:' + wifiEscape(value('pass'))) + ';;';
+    }
+  }
+}
+
+function generate(bytes, level, margin, size) {
+  const qr = new QRCode(0, levels[level]);
+  qr.addData(String.fromCharCode(...bytes));
+  qr.make();
+  const width = qr.getModuleCount();
+  const extent = width + 2 * margin;
+  if (size < extent) throw new Error('サイズを' + extent + 'px以上にしてください。');
+  const cells = [];
+  for (let y=0; y<width; y++) {
+    for (let x=0; x<width; x++) {
+      if (qr.isDark(y,x)) cells.push([x+margin,y+margin]);
+    }
+  }
+  const path = cells.map(([x,y]) => 'M'+x+' '+y+'h1v1h-1z').join('');
+  const ink = value('ink'), paper = value('paper');
+  const svg = '<svg xmlns="http://www.w3.org/2000/svg" role="img" aria-label="QRコード" width="'+size+'" height="'+size+'" viewBox="0 0 '+extent+' '+extent+'" shape-rendering="crispEdges">' +
+    '<rect width="100%" height="100%" fill="'+paper+'"/><path fill="'+ink+'" d="'+path+'"/></svg>';
+  return {svg, size, extent, cells, ink, paper};
+}
+
+let current;
+function update() {
+  for (const option of el('mode').options) el(option.value).hidden = !option.selected;
+  el('passLabel').hidden = value('auth') === 'nopass';
+  const data = payload(), bytes = new TextEncoder().encode(data);
+  const level = value('level'), limit = limits[level];
+  el('count').textContent = Array.from(data).length+'文字 ・ '+bytes.length+' / '+limit+' バイト';
+  current = null;
+  el('preview').textContent = '入力内容に合わせて表示します';
+  el('error').textContent = el('status').textContent = '';
+  try {
+    if (!data) return;
+    if (bytes.length > limit) throw new Error('容量超過です。'+level+'では'+limit+'バイト以内にしてください。');
+    if (value('mode') === 'mail' && !el('address').validity.valid) throw new Error('メールアドレスを確認してください。');
+    if (value('mode') === 'url' && !el('link').validity.valid) throw new Error('https:// などで始まるURLを入力してください。');
+    if (value('mode') === 'tel' && !/^tel:\+?\d+$/.test(data)) throw new Error('電話番号を確認してください。');
+    for (const id of ['ink','paper']) {
+      if (!/^#[0-9a-f]{6}$/i.test(value(id))) throw new Error('色は # と16進数6桁で指定してください。');
+      el(id+'Picker').value = value(id);
+    }
+    if (value('ink').toLowerCase() === value('paper').toLowerCase()) throw new Error('前景色と背景色を変えてください。');
+    for (const id of ['margin','size']) {
+      const input = el(id);
+      if (!input.value || !input.validity.valid) throw new Error((id==='size'?'サイズ':'余白')+'は'+input.min+'〜'+input.max+'の整数で指定してください。');
+    }
+    if (typeof QRCode === 'undefined') throw new Error('QRライブラリを読み込めません。再読み込みしてください。');
+    current = generate(bytes,level,+value('margin'),+value('size'));
+    el('preview').innerHTML = current.svg;
+  } catch (error) {
+    el('error').textContent = error.message;
+  } finally {
+    for (const id of ['svg','png','copy']) el(id).disabled = !current;
+  }
+}
+el('editor').oninput = ({target}) => {
+  if (target.type === 'color') el(target.id.replace('Picker','')).value = target.value;
+  update();
+};
+
+function pngBlob({size,extent,cells,ink,paper}) {
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = size;
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = paper;
+  ctx.fillRect(0,0,size,size);
+  ctx.fillStyle = ink;
+  const edge = n => Math.round(n*size/extent);
+  for (const [x,y] of cells) ctx.fillRect(edge(x),edge(y),edge(x+1)-edge(x),edge(y+1)-edge(y));
+  return new Promise((resolve,reject) => canvas.toBlob(blob => blob ? resolve(blob) : reject(), 'image/png'));
+}
+function save(blob, extension) {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'qr-code.'+extension;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 30000);
+}
+el('svg').onclick = () => save(new Blob([current.svg],{type:'image/svg+xml'}),'svg');
+el('png').onclick = async () => {
+  try { save(await pngBlob(current),'png'); }
+  catch { el('status').textContent = 'PNGの作成に失敗しました。サイズを小さくしてください。'; }
+};
+el('copy').onclick = async () => {
+  try {
+    await navigator.clipboard.write([new ClipboardItem({'image/png':pngBlob(current)})]);
+    el('status').textContent = '画像をコピーしました。';
+  } catch {
+    el('status').textContent = 'コピーできません。PNGを保存してご利用ください。';
+  }
+};
+update();
+</script>
+</body>
+</html>

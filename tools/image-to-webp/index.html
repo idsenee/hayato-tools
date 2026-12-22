@@ -1,0 +1,249 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src blob:; base-uri 'none'; form-action 'none'">
+<title>画像をWebP/PNG/JPGに一括変換｜ブラウザ完結・外部送信なし</title>
+<meta name="description" content="PNG・JPG・WebP・GIF・BMPを無料で一括変換。画質と最大幅を指定し、変換後の容量と削減率を確認できます。">
+<meta property="og:title" content="画像をWebP/PNG/JPGに一括変換｜ブラウザ完結・外部送信なし">
+<meta property="og:type" content="website">
+<meta property="og:description" content="画像をブラウザ内で一括変換。画質調整と縮小に対応。">
+<meta property="og:url" content="https://idsenee.github.io/hayato-tools/tools/image-to-webp/">
+<link rel="stylesheet" href="../../assets/common.css">
+<script type="application/ld+json">
+{"@context":"https://schema.org","@type":"WebApplication","name":"画像フォーマット一括変換","applicationCategory":"UtilitiesApplication","operatingSystem":"Any","offers":{"@type":"Offer","price":0,"priceCurrency":"JPY"}}
+</script>
+<style>
+.bar,article {display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-top:16px;justify-content:space-between}
+article {border-bottom:1px solid var(--line);padding-bottom:12px}
+article div {flex:1 1 110px;min-width:0}
+img {width:56px;height:56px;object-fit:contain;background:var(--wash);border-radius:8px}
+label {flex:1 1 140px;min-width:0}
+input,select {display:block;width:100%;font:inherit;accent-color:var(--accent);margin:4px 0;height:42px}
+select,input[type=number] {background:var(--bg);color:inherit;border:1px solid var(--line);border-radius:8px;padding:6px}
+#errors {white-space:pre-line;color:var(--error)}
+#status {color:var(--muted)}
+.primary {flex:auto}
+</style>
+</head>
+<body>
+<header><a href="../../">1日1ツール工房</a></header>
+<main>
+<h1>画像フォーマット一括変換</h1>
+<p>画像は外部サーバーへ送信されません。変換はすべてあなたのブラウザ内で行われます。</p>
+<div class="card">
+<div class="drop" id="drop">
+<input hidden style="display:none" type="file" multiple accept="image/*" id="picker">
+<button id="choose">画像を選択</button>
+<small>またはここにドラッグ＆ドロップ<br>PNG / JPG / WebP / GIF / BMP</small>
+</div>
+<div class="bar"><strong id="count">0 枚</strong><button id="clear" disabled>全クリア</button></div>
+<div id="errors" role="alert"></div>
+<div id="list"></div>
+<div class="bar" id="settings">
+<label>出力形式<select id="format"><option value="webp">WebP</option><option value="png">PNG</option><option value="jpeg">JPG</option></select></label>
+<label>品質 <output id="value">0.85</output><input id="quality" type="range" min="0.1" max="1" step="0.01" value="0.85"></label>
+<label>最大幅（px）<input id="limit" type="number" min="1" step="1" placeholder="原寸"></label>
+</div>
+<div id="warning" role="alert"></div>
+<div class="bar">
+<button class="primary" id="convert" disabled>一括変換</button>
+<button id="save" hidden>すべてダウンロード</button>
+</div>
+<div id="status" role="status"></div>
+</div>
+<h2>使い方</h2>
+<ol>
+<li>変換したい画像をまとめて選択します。</li>
+<li>出力形式を選び、必要に応じて品質と最大幅を設定します。</li>
+<li>「一括変換」を押し、結果を確認してダウンロードします。</li>
+</ol>
+<h2>よくある質問</h2>
+<dl>
+<dt>透明な背景はどうなりますか？</dt><dd>PNGとWebPでは透明のまま、JPGでは白になります。</dd>
+<dt>アニメーションも変換できますか？</dt><dd>GIFなどのアニメーションは静止画として保存されます。</dd>
+<dt>一部しか保存されないときは？</dt><dd>ブラウザで複数ファイルのダウンロードを許可するか、各画像のリンクから保存してください。</dd>
+</dl>
+<!-- TODO: 有料版の公開後にリンクを差し替える -->
+<aside><a href="#">有料版（準備中）</a>では一括ZIPダウンロード・フォルダ一括変換・プリセット保存に対応予定です。</aside>
+</main>
+<script>
+'use strict';
+const byId = id => document.getElementById(id);
+const format = byId('format'), quality = byId('quality'), limit = byId('limit');
+const picker = byId('picker'), drop = byId('drop'), save = byId('save');
+const errors = byId('errors'), statusLine = byId('status');
+const items = new Set();
+let busy = false;
+
+function disableWebP() {
+  format.options[0].disabled = true;
+  format.value = 'png';
+  byId('warning').textContent = 'このブラウザはWebP出力に対応していません。PNGまたはJPGを選択してください。';
+}
+if (!document.createElement('canvas').toDataURL('image/webp').startsWith('data:image/webp;')) disableWebP();
+
+function refresh() {
+  byId('count').textContent = items.size + ' 枚';
+  byId('choose').disabled = save.disabled = format.disabled = limit.disabled = busy;
+  byId('clear').disabled = busy || (!items.size && !errors.textContent);
+  byId('convert').disabled = busy || !items.size;
+  quality.disabled = busy || format.value === 'png';
+  byId('value').textContent = format.value === 'png' ? '指定不要' : quality.value;
+  save.hidden = ![...items].some(item => item.link);
+  for (const item of items) item.remove.disabled = busy;
+}
+
+async function run(task) {
+  if (busy) return;
+  busy = true;
+  refresh();
+  try { await task(); }
+  finally { busy = false; refresh(); }
+}
+
+function resetResult(item) {
+  if (item.link) URL.revokeObjectURL(item.link.href);
+  item.link = null;
+  item.result.replaceChildren();
+}
+
+function discard(item) {
+  resetResult(item);
+  URL.revokeObjectURL(item.img.src);
+  item.row.remove();
+  items.delete(item);
+  statusLine.textContent = '';
+}
+
+function size(bytes) {
+  return bytes < 1024 ? bytes + ' B' : (bytes / 1024).toFixed(1) + ' KB';
+}
+
+function add(files) {
+  return run(async () => {
+    errors.textContent = '';
+    statusLine.textContent = '読み込み中…';
+    let added = false;
+    for (const file of files) {
+      const img = new Image();
+      img.alt = '';
+      try {
+        if (!(file.type ? /^image\/(png|jpeg|webp|gif|bmp|x-ms-bmp)$/i.test(file.type)
+                         : /\.(png|jpe?g|webp|gif|bmp)$/i.test(file.name))) throw Error();
+        img.src = URL.createObjectURL(file);
+        await img.decode();
+      } catch {
+        if (img.src) URL.revokeObjectURL(img.src);
+        errors.textContent += file.name + '：未対応または破損した画像のため除外しました。\n';
+        continue;
+      }
+      if (!added) {
+        for (const previous of items) resetResult(previous);
+        added = true;
+      }
+      const row = document.createElement('article');
+      const info = document.createElement('div');
+      const result = document.createElement('div');
+      const remove = document.createElement('button');
+      const item = {file, img, row, remove, result};
+      info.append(file.name, document.createElement('br'),
+        size(file.size) + ' · ' + img.naturalWidth + ' × ' + img.naturalHeight, result);
+      remove.textContent = '削除';
+      remove.disabled = true;
+      remove.onclick = () => { discard(item); refresh(); };
+      row.append(img, info, remove);
+      items.add(item);
+      byId('list').append(row);
+    }
+    statusLine.textContent = '';
+  });
+}
+
+async function encode(img, type, maxWidth, q) {
+  const canvas = document.createElement('canvas');
+  const width = Math.min(img.naturalWidth, maxWidth || img.naturalWidth);
+  canvas.width = width;
+  canvas.height = Math.max(1, Math.round(img.naturalHeight * width / img.naturalWidth));
+  try {
+    const ctx = canvas.getContext('2d');
+    if (type === 'jpeg') {
+      ctx.fillStyle = '#fff';
+      ctx.fillRect(0, 0, width, canvas.height);
+    }
+    ctx.drawImage(img, 0, 0, width, canvas.height);
+    return await new Promise(resolve => canvas.toBlob(resolve, 'image/' + type, q));
+  } finally {
+    canvas.width = canvas.height = 0;
+  }
+}
+
+byId('convert').onclick = () => {
+  if (!limit.reportValidity()) return;
+  run(async () => {
+    const type = format.value;
+    let done = 0, current = 0;
+    for (const item of items) {
+      statusLine.textContent = '変換中… ' + ++current + ' / ' + items.size;
+      resetResult(item);
+      try {
+        const blob = await encode(item.img, type, limit.valueAsNumber, Number(quality.value));
+        if (blob && blob.type !== 'image/' + type && type === 'webp') {
+          disableWebP();
+          break;
+        }
+        if (!blob || blob.type !== 'image/' + type) throw Error();
+        const rate = (1 - blob.size / item.file.size) * 100;
+        const link = document.createElement('a');
+        link.download = item.file.name.replace(/\.[^.]+$/, '') + '.' + (type === 'jpeg' ? 'jpg' : type);
+        link.href = URL.createObjectURL(blob);
+        link.textContent = link.download + ' をダウンロード';
+        item.link = link;
+        item.result.append(size(blob.size) + '（' + Math.abs(rate).toFixed(1) +
+          (rate < 0 ? '%増加' : '%削減') + '）', document.createElement('br'), link);
+        done++;
+      } catch {
+        item.result.textContent = '変換できませんでした。最大幅を小さくしてお試しください。';
+      }
+    }
+    statusLine.textContent = items.size + ' 枚中 ' + done + ' 枚を変換しました。';
+  });
+};
+
+save.onclick = () => run(async () => {
+  for (const item of items) {
+    if (!item.link) continue;
+    item.link.click();
+    await new Promise(resolve => setTimeout(resolve, 300));
+  }
+});
+byId('settings').oninput = () => {
+  for (const item of items) resetResult(item);
+  statusLine.textContent = '';
+  refresh();
+};
+byId('choose').onclick = () => picker.click();
+picker.onchange = () => {
+  add([...picker.files]);
+  picker.value = '';
+};
+byId('clear').onclick = () => {
+  for (const item of items) discard(item);
+  errors.textContent = '';
+  refresh();
+};
+drop.ondragover = event => {
+  event.preventDefault();
+  if (!busy) drop.classList.add('active');
+};
+drop.ondragleave = () => drop.classList.remove('active');
+drop.ondrop = event => {
+  event.preventDefault();
+  drop.ondragleave();
+  add([...event.dataTransfer.files]);
+};
+refresh();
+</script>
+</body>
+</html>

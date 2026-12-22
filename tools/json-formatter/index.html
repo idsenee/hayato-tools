@@ -1,0 +1,243 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>JSON整形・検証ツール｜ブラウザ完結・外部送信なし</title>
+<meta name="description" content="JSONの整形・圧縮・検証をブラウザ内だけで実行。入力データは外部送信されない。">
+<meta property="og:title" content="JSON整形・検証ツール｜ブラウザ完結・外部送信なし">
+<meta property="og:type" content="website">
+<meta property="og:description" content="JSONの整形・圧縮・検証をブラウザ内だけで実行。入力データは外部送信されない。">
+<meta property="og:url" content="https://idsenee.github.io/hayato-tools/tools/json-formatter/">
+<link rel="stylesheet" href="../../assets/common.css">
+<script type="application/ld+json">
+{"@context":"https://schema.org","@type":"WebApplication","name":"JSON整形・検証ツール","applicationCategory":"UtilitiesApplication","operatingSystem":"Any","offers":{"@type":"Offer","price":0,"priceCurrency":"JPY"}}
+</script>
+<style>
+.row {display:flex;align-items:center;flex-wrap:wrap;gap:10px 18px;margin:14px 0}
+input {accent-color:var(--accent)}
+input[type=text],select,textarea {font:inherit;color:inherit;background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:7px}
+input[type=text] {flex:1;min-width:10em}
+textarea {width:100%;font:1rem/1.6 monospace;resize:vertical;overflow-wrap:anywhere}
+.primary {flex:1}
+input {max-width:100%}
+#tree {max-height:24rem;overflow:auto;font:1rem/1.8 monospace}
+#tree div {padding-left:1em;white-space:pre}
+summary {cursor:pointer;color:var(--accent)}
+#error,#warning {color:var(--error)}
+</style>
+</head>
+<body>
+<header><a href="../../">1日1ツール工房</a></header>
+<main>
+<h1>JSON整形・検証ツール</h1>
+<p>入力データは外部送信されません。処理はすべてあなたのブラウザ内で行われます。</p>
+<section class="card">
+<div class="row"><label for="source"><strong>JSON入力</strong></label>
+<input id="file" type="file" accept=".json,.txt,application/json" aria-label="ファイル読込">
+<button id="sample">サンプル投入</button></div>
+<textarea id="source" rows="8" spellcheck="false" placeholder="ここにJSONを貼り付け"></textarea>
+<div id="warning" role="status"></div>
+<div class="row">
+<label>インデント <select id="indent"><option value="2">空白2</option><option value="4">空白4</option><option value="tab">タブ</option></select></label>
+<label><input id="sort" type="checkbox"> キーを昇順にソート</label>
+</div>
+<div class="row"><button id="pretty" class="primary" disabled>整形</button>
+<button id="compact" disabled>圧縮</button><button id="validate" disabled>検証</button></div>
+<div class="row"><label for="path">JSONPath</label><input type="text" id="path" placeholder="$.items[0].name">
+<button id="search" disabled>検索</button></div>
+<div id="error" role="alert"></div><div id="status" role="status"></div>
+<div class="row"><label for="result"><strong>出力</strong></label>
+<button id="copy" disabled>コピー</button><button id="save" disabled>ダウンロード</button></div>
+<textarea id="result" rows="8" readonly></textarea>
+<div id="tree"></div>
+</section>
+<h2>使い方</h2>
+<ol><li>JSONを貼り付けるか、UTF-8のファイルを選びます。</li>
+<li>インデントとキー順を選び、整形・圧縮・検証を押します。部分抽出にはJSONPathを入力して検索します。</li>
+<li>出力やツリーを確認し、コピーまたはダウンロードします。</li></ol>
+<h2>FAQ</h2>
+<dl><dt>どんな検索ができますか？</dt><dd>$ は全体、.キー は項目、[0] は配列の先頭です。例として $.items[0].name で最初の商品名を取り出せます。</dd>
+<dt>検証エラーはどう直しますか？</dt><dd>表示された行・列の前後で、二重引用符の抜けや末尾の余分なカンマを確認してください。</dd>
+<dt>大きなファイルも使えますか？</dt><dd>1MBを超えると警告します。処理中にブラウザが重くなる場合があります。</dd></dl>
+<aside><a href="#">有料版（準備中）</a><!-- TODO: JSON Schemaによる複数ファイルの一括検証を追加 --></aside>
+</main>
+<script>
+'use strict';
+const byId = id => document.getElementById(id);
+const source = byId('source'), result = byId('result'), tree = byId('tree');
+const error = byId('error'), message = byId('status');
+
+// 数値などの原文を保持し、ブラウザ固有の例外文に依存せず位置を求める。
+function parse(text) {
+  let i = 0;
+  const token = /"(?:[^"\\\x00-\x1f]|\\(?:["\\/bfnrt]|u[\da-fA-F]{4}))*"|-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?|true|false|null/y;
+  function fail(reason) {
+    const lines = text.slice(0,i).split(/\r\n?|\n/);
+    throw new SyntaxError(lines.length+'行 '+(lines.at(-1).length+1)+'列：'+reason);
+  }
+  function space() {
+    while (i < text.length && ' \r\n\t'.includes(text[i])) i++;
+  }
+  function take(c) {
+    space();
+    if (text[i] !== c) return false;
+    i++;
+    return true;
+  }
+  function literal() {
+    token.lastIndex = i;
+    const match = token.exec(text);
+    if (!match) fail('値または文字列が不正です。');
+    i = token.lastIndex;
+    return match[0];
+  }
+  function value() {
+    space();
+    const array = text[i] === '[';
+    if (!array && text[i] !== '{') return literal();
+    i++;
+    const data = array ? [] : new Map();
+    const end = array ? ']' : '}';
+    if (take(end)) return data;
+    do {
+      space();
+      if (array) data.push(value());
+      else {
+        if (text[i] !== '"') fail('キーには二重引用符が必要です。');
+        const key = JSON.parse(literal());
+        if (data.has(key)) fail('重複キーには対応していません。');
+        if (!take(':')) fail('コロンが必要です。');
+        data.set(key,value());
+      }
+    } while (take(','));
+    if (!take(end)) fail('カンマまたは '+end+' が必要です。');
+    return data;
+  }
+  const root = value();
+  space();
+  if (i !== text.length) fail('余分な文字があります。');
+  return root;
+}
+
+function lookup(node,path) {
+  if (!path.startsWith('$')) throw Error('JSONPathは $ から始めてください。');
+  const part = /\.([^.[\]\s]+)|\[(0|[1-9]\d*)\]/y;
+  part.lastIndex = 1;
+  while (part.lastIndex < path.length) {
+    const m = part.exec(path);
+    if (!m) throw Error('JSONPathの形式を確認してください。');
+    node = m[1] !== undefined ? (node instanceof Map && node.get(m[1])) :
+      (Array.isArray(node) && node[Number(m[2])]);
+    if (!node) throw Error('指定した項目がありません。');
+  }
+  return node;
+}
+
+function entries(node,sort) {
+  const pairs = Array.from(node.entries());
+  if (sort && node instanceof Map) pairs.sort(([a],[b]) => a < b ? -1 : a > b ? 1 : 0);
+  return pairs;
+}
+function format(node,unit,sort,pad='') {
+  if (typeof node === 'string') return node;
+  const object = node instanceof Map;
+  const next = pad+unit;
+  const parts = entries(node,sort).map(([key,val]) =>
+    (object ? JSON.stringify(key)+(unit ? ': ' : ':') : '') + format(val,unit,sort,next));
+  const line = unit && parts.length ? '\n' : '';
+  const body = parts.length ? line+next+parts.join(','+line+next)+line+pad : '';
+  return object ? '{'+body+'}' : '['+body+']';
+}
+function branch(label,node,sort) {
+  const box = document.createElement('div');
+  if (typeof node === 'string') box.textContent = label+' '+node;
+  else {
+    const details = document.createElement('details');
+    const title = document.createElement('summary');
+    title.textContent = label+(Array.isArray(node) ? ' ['+node.length+']' : ' {'+node.size+'}');
+    details.append(title);
+    details.ontoggle = () => {
+      if (!details.open || details.childElementCount > 1) return;
+      for (const [key,val] of entries(node,sort)) details.append(branch(JSON.stringify(key),val,sort));
+    };
+    box.append(details);
+  }
+  return box;
+}
+function clearOutput() {
+  result.value = error.textContent = message.textContent = '';
+  tree.replaceChildren();
+  byId('save').disabled = byId('copy').disabled = true;
+}
+let revision = 0;
+function update() {
+  revision++;
+  clearOutput();
+  for (const id of ['pretty','compact','validate','search']) byId(id).disabled = !source.value.trim();
+  byId('warning').textContent = new Blob([source.value]).size > 1000000 ?
+    '1MBを超えています。処理に時間がかかる場合があります。' : '';
+}
+source.oninput = update;
+byId('sample').onclick = () => {
+  source.value = '{"items":[{"price":120,"name":"りんご"},{"price":90,"name":"みかん"}],"count":2}';
+  update();
+};
+byId('file').onchange = async event => {
+  const file = event.target.files[0];
+  if (!file) return;
+  event.target.value = '';
+  const ticket = ++revision;
+  try {
+    const text = await file.text();
+    if (ticket !== revision) return;
+    source.value = text;
+    update();
+    if (!text.trim()) error.textContent = 'ファイルが空です。';
+  } catch {
+    if (ticket === revision) error.textContent = 'ファイルを読み込めません。';
+  }
+};
+for (const id of ['pretty','compact','validate','search']) {
+  byId(id).onclick = () => {
+    clearOutput();
+    try {
+      const root = parse(source.value);
+      const node = id === 'search' ? lookup(root,byId('path').value.trim()) : root;
+      const indent = byId('indent').value;
+      const unit = id === 'compact' ? '' : indent === 'tab' ? '\t' : ' '.repeat(Number(indent));
+      const sort = byId('sort').checked;
+      result.value = format(node,unit,sort);
+      tree.append(branch('ツリー',node,sort));
+      message.textContent = '有効なJSONです。';
+      byId('save').disabled = byId('copy').disabled = false;
+    } catch (e) {
+      error.textContent = e instanceof RangeError ? '階層が深すぎるか、出力が大きすぎます。' : e.message;
+    }
+  };
+}
+byId('copy').onclick = async () => {
+  try {
+    await navigator.clipboard.writeText(result.value);
+    message.textContent = 'コピーしました。';
+  } catch {
+    result.select();
+    error.textContent = '選択した出力を手動でコピーしてください。';
+  }
+};
+byId('save').onclick = () => {
+  try {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([result.value],{type:'application/json'}));
+    a.download = 'result.json';
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href),30000);
+  } catch {
+    error.textContent = '保存できません。出力をコピーしてください。';
+  }
+};
+update();
+</script>
+</body>
+</html>

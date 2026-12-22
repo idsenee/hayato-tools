@@ -1,0 +1,187 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-fimtFDV+hyZRRl/ZacY8VS3v180rlN6evT3wPTT5bRU='; style-src 'self' 'unsafe-inline'; img-src data:; frame-src 'self'; base-uri 'none'; form-action 'none'">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>単一HTMLプレビュー＆ダウンロード｜ブラウザ完結・外部送信なし</title>
+<meta name="description" content="HTMLを貼るだけで即プレビューしてダウンロード。入力データは外部送信されない。">
+<meta property="og:title" content="単一HTMLプレビュー＆ダウンロード｜ブラウザ完結・外部送信なし">
+<meta property="og:type" content="website">
+<meta property="og:description" content="HTMLを貼って即プレビュー・保存。外部送信なし。">
+<meta property="og:url" content="https://idsenee.github.io/hayato-tools/tools/single-html-preview/">
+<link rel="stylesheet" href="../../assets/common.css">
+<script type="application/ld+json">
+{"@context":"https://schema.org","@type":"WebApplication","name":"単一HTMLプレビュー＆ダウンロード","offers":{"@type":"Offer","price":0,"priceCurrency":"JPY"}}
+</script>
+<style>
+body{max-width:1440px}
+header{margin-bottom:18px}
+.workspace{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+section.card{min-width:0;margin:0;padding:16px}
+.row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.row h2{margin:0 auto 0 0}
+input,select{font:inherit;padding:8px;border:1px solid var(--line);border-radius:8px;min-width:0;max-width:100%}
+#filename{flex:1 1 160px}
+textarea,.viewport{display:block;width:100%;height:clamp(320px,46vh,600px);margin:14px 0;border:1px solid var(--line);border-radius:10px}
+textarea{background:#18213a;color:#eef2ff;padding:16px;font:16px/1.6 monospace;resize:vertical;tab-size:2}
+.viewport{overflow:auto;resize:vertical;min-height:160px;background:var(--wash)}
+iframe{display:block;height:100%;border:0;background:white;color-scheme:light;pointer-events:none}
+#warning{color:var(--error)}
+#status{color:var(--accent)}
+@media(max-width:950px){.workspace{grid-template-columns:minmax(0,1fr)}}
+</style>
+</head>
+<body>
+<header><a href="../../">1日1ツール工房</a></header>
+<main>
+<h1>単一HTMLプレビュー＆ダウンロード</h1>
+<p>入力データは外部送信されません。編集を止めると0.3秒後に表示が更新されます。</p>
+<div class="workspace">
+<section class="card">
+<div class="row">
+<h2><label for="source">HTML</label></h2>
+<input hidden type="file" id="file" accept=".html,.htm,.txt">
+<button id="openFile">ファイルを開く</button>
+<button id="sample">サンプルを投入</button>
+</div>
+<textarea id="source" spellcheck="false" autocorrect="off" autocapitalize="off" placeholder="ここにHTMLを貼り付けてください"></textarea>
+<small id="counts"></small>
+<strong id="warning" role="alert" hidden>1MBを超えています。表示に時間がかかる場合があります。</strong>
+</section>
+<section class="card">
+<div class="row">
+<h2>プレビュー</h2>
+<select id="width" aria-label="表示幅">
+<option value="100%">PC（全幅）</option>
+<option value="768px">タブレット 768px</option>
+<option value="360px">スマホ 360px</option>
+</select>
+<button id="reload">再読み込み</button>
+</div>
+<div class="viewport" tabindex="0"><iframe title="HTMLの静的プレビュー" sandbox="" inert referrerpolicy="no-referrer"></iframe></div>
+<small>静的表示のみ。表示幅が枠を超える場合は横にスクロールできます。</small>
+</section>
+</div>
+<div class="card">
+<div class="row">
+<label for="filename">ファイル名</label>
+<input id="filename" value="index.html" placeholder="index.html">
+<button id="copy" disabled>コピー</button>
+<button class="primary" id="save" disabled>ダウンロード</button>
+</div>
+<div id="status" role="status"></div>
+</div>
+<h2>使い方</h2>
+<ol>
+<li>HTMLを貼り付けるか、UTF-8の .html／.htm／.txt を開きます。サンプルでも試せます。</li>
+<li>表示幅を切り替えてレイアウトを確認し、HTMLを編集します。</li>
+<li>ファイル名を指定してダウンロードするか、コードをコピーします。</li>
+</ol>
+<h2>よくある質問</h2>
+<dl>
+<dt>スクリプトが動かないのはなぜですか？</dt>
+<dd>安全のためプレビューではJavaScriptを無効にしています。保存したHTMLでは実行されるため、出所の分からないファイルを直接開く際はご注意ください。</dd>
+<dt>外部の画像やCSSを読み込めますか？</dt>
+<dd>外部通信を防ぐため読み込みません。HTML内のstyle要素やデータURLの画像を利用できます。</dd>
+<dt>保存時にコードは整形されますか？</dt>
+<dd>整形せず、入力内容をUTF-8で保存します。ページを閉じる前に保存してください。</dd>
+</dl>
+<!-- TODO: 有料版の公開後にリンクを更新 -->
+<aside><a href="#">有料版（準備中）</a>　テンプレ集・複数ファイルZIP・差分保存を予定しています。</aside>
+</main>
+<script>
+'use strict';
+const byId = id => document.getElementById(id);
+const source = byId('source');
+const frame = document.querySelector('iframe');
+const file = byId('file');
+const message = byId('status');
+let timer;
+let code = '';
+let revision = 0;
+
+function preview() {
+  clearTimeout(timer);
+  // Keep the policy ahead of user markup and out of the saved document.
+  frame.srcdoc = `<!doctype html><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'"><meta name="referrer" content="no-referrer">` + code;
+}
+
+function update(value, immediate = false) {
+  revision++;
+  code = value;
+  message.textContent = '';
+  const bytes = new Blob([code]).size;
+  let chars = 0;
+  for (const char of code) chars++;
+  const lines = source.value.split('\n').length;
+  byId('counts').textContent = `${lines} 行　${chars} 文字　${bytes} バイト`;
+  byId('warning').hidden = bytes <= 1024 * 1024;
+  byId('save').disabled = byId('copy').disabled = !code.trim();
+  clearTimeout(timer);
+  if (immediate) preview();
+  else timer = setTimeout(preview, 300);
+}
+
+source.oninput = () => update(source.value);
+byId('width').onchange = event => frame.style.width = event.target.value;
+frame.style.width = byId('width').value;
+byId('reload').onclick = preview;
+byId('openFile').onclick = () => file.click();
+function replaceSource(value) {
+  if (code && !confirm('現在の入力内容を置き換えますか？')) return;
+  source.value = value;
+  update(value, true);
+}
+file.onchange = async () => {
+  const selected = file.files[0];
+  if (!selected) return;
+  file.value = '';
+  if (!/\.(html?|txt)$/i.test(selected.name)) {
+    message.textContent = '拡張子が .html、.htm、.txt のファイルを選んでください。';
+    return;
+  }
+  const current = ++revision;
+  try {
+    const data = await selected.arrayBuffer();
+    if (current === revision) replaceSource(new TextDecoder('utf-8', {fatal:true, ignoreBOM:true}).decode(data));
+  } catch {
+    message.textContent = '読み込めませんでした。UTF-8のファイルを選んでください。';
+  }
+};
+byId('sample').onclick = () => replaceSource(`<!doctype html>
+<html lang="ja">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>朝の散歩</title>
+<style>
+  body { background:#fff6df; color:#213e36; padding:8%; font-family:system-ui }
+  small { letter-spacing:.2em; color:#9e4828 }
+  h1 { font-size:clamp(28px,7vw,64px) }
+  @media(max-width:480px) { body { background:#dcf6ec } }
+</style>
+<small>WALK JOURNAL / 01</small>
+<h1>朝の散歩</h1>
+<p>川沿いの道を歩いて、焼きたてのパンを買いに。</p>
+</html>`);
+byId('copy').onclick = async () => {
+  try {
+    await navigator.clipboard.writeText(code);
+    message.textContent = 'コピーしました。';
+  } catch {
+    source.select();
+    message.textContent = '自動コピーできません。選択したコードを手動でコピーしてください。';
+  }
+};
+byId('save').onclick = () => {
+  const name = byId('filename').value.trim() || 'index.html';
+  const link = document.createElement('a');
+  link.download = /\.html?$/i.test(name) ? name : name + '.html';
+  link.href = URL.createObjectURL(new Blob([code], {type:'text/html;charset=utf-8'}));
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 30000);
+};
+update(source.value, true);
+</script>
+</body>
+</html>

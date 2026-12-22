@@ -1,0 +1,215 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Base64・URLエンコード変換｜ブラウザ完結・外部送信なし</title>
+<meta name="description" content="Base64とURLエンコードをブラウザ内だけで相互変換。入力データは外部送信されない。">
+<meta property="og:title" content="Base64・URLエンコード変換｜ブラウザ完結・外部送信なし">
+<meta property="og:type" content="website">
+<meta property="og:description" content="Base64とURLエンコードをブラウザ内だけで相互変換。入力データは外部送信されない。">
+<meta property="og:url" content="https://idsenee.github.io/hayato-tools/tools/base64-converter/">
+<link rel="stylesheet" href="../../assets/common.css">
+<script type="application/ld+json">
+{"@context":"https://schema.org","@type":"WebApplication","name":"Base64・URLエンコード変換","applicationCategory":"UtilitiesApplication","operatingSystem":"Any","offers":{"@type":"Offer","price":0,"priceCurrency":"JPY"}}
+</script>
+<style>
+[hidden] {display:none}
+.row {display:flex;align-items:center;flex-wrap:wrap;gap:10px;margin:14px 0}
+.panes {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:16px}
+textarea,select {display:block;width:100%;font:inherit;color:inherit;background:var(--bg);padding:10px;border:1px solid var(--line);border-radius:10px;margin-top:6px}
+textarea {font:16px/1.5 monospace;resize:vertical}
+input {max-width:100%}
+small {float:right}
+#error {color:var(--error)}
+</style>
+</head>
+<body>
+<header><a href="../../">1日1ツール工房</a></header>
+<main>
+<h1>Base64・URLエンコード変換</h1>
+<p>入力データは外部送信されません。処理はすべてあなたのブラウザ内で行われます。</p>
+<div class="card">
+<label>変換方法
+<select id="mode">
+<option>テキスト → Base64</option>
+<option>Base64 → テキスト</option>
+<option>URLエンコード</option>
+<option>URLデコード</option>
+<option>HTMLエンティティに変換</option>
+<option>HTMLエンティティを復元</option>
+<option>ファイル → Base64</option>
+<option>Base64 → ファイル</option>
+</select></label>
+<div class="row"><label id="format"><input type="checkbox" id="dataURL"> Data URL形式で出力</label></div>
+<div class="panes">
+<div>
+<small id="count"></small><label for="source" id="label">入力</label>
+<textarea id="source" rows="8" spellcheck="false" placeholder="ここに入力"></textarea>
+<input id="file" type="file" hidden>
+</div>
+<label><small id="length"></small>出力
+<textarea id="result" rows="8" readonly placeholder="変換結果"></textarea></label>
+</div>
+<div class="row">
+<button class="primary" id="run" disabled>変換する</button>
+<button id="swap" disabled>入替</button>
+<button id="copy" disabled>コピー</button>
+</div>
+<div id="error" role="alert"></div>
+<div id="status" role="status"></div>
+</div>
+<h2>使い方</h2>
+<ol>
+<li>変換方法を選び、文字列を入力するかファイルを選択します。</li>
+<li>必要に応じてData URL形式を選び、「変換する」または「ダウンロード」を押します。</li>
+<li>結果をコピーします。「入替」で出力を入力に移し、逆方向に変換できます。</li>
+</ol>
+<h2>よくある質問</h2>
+<dl>
+<dt>日本語や絵文字は使えますか？</dt><dd>はい。テキストはUTF-8で変換します。URLはパラメーターの値など、部品ごとに入力してください。</dd>
+<dt>画像を復元するには？</dt><dd>「Base64 → ファイル」にBase64またはData URLを貼り付けます。保存後に decoded.bin の拡張子を元の形式に変更してください。</dd>
+<dt>Base64で秘密を守れますか？</dt><dd>Base64は暗号化ではありません。変換後の文字列も元の情報と同様に扱ってください。</dd>
+</dl>
+<!-- TODO: 有料版公開後にリンクを更新 -->
+<aside><a href="#">有料版（準備中）</a>　複数ファイルの一括Base64変換とZIP保存</aside>
+</main>
+<script>
+'use strict';
+function encode(bytes) {
+  let binary = '';
+  for (let i = 0; i < bytes.length; i += 32768) {
+    binary += String.fromCharCode(...bytes.subarray(i, i + 32768));
+  }
+  return btoa(binary);
+}
+
+function decode(value) {
+  const raw = value.trim().replace(/^data:[^,]*;base64,/i, '').replace(/[ \t\r\n]/g, '');
+  try {
+    if (!raw) throw new Error();
+    const binary = atob(raw);
+    if (btoa(binary).replace(/=+$/, '') !== raw.replace(/=+$/, '')) throw new Error();
+    return Uint8Array.from(binary, c => c.charCodeAt(0));
+  } catch {
+    throw new Error('Base64の文字、長さ、末尾の「=」を確認してください。');
+  }
+}
+
+const entities = {'&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;'};
+function unescapeHTML(text) {
+  const parser = document.createElement('textarea');
+  return text.replace(/&(?:#(?:x[\da-f]+|\d+)|[a-z]\w*);/gi, token => {
+    // タグを含まない単一の参照だけを解析する。
+    parser.innerHTML = token;
+    return parser.value;
+  });
+}
+
+function convert(mode, text, dataURL) {
+  switch (mode) {
+    case 0: return (dataURL ? 'data:text/plain;charset=utf-8;base64,' : '') + encode(new TextEncoder().encode(text));
+    case 1: {
+      const bytes = decode(text);
+      try {
+        return new TextDecoder('utf-8', {fatal:true, ignoreBOM:true}).decode(bytes);
+      } catch {
+        throw new Error('UTF-8として読めません。画像などは「Base64 → ファイル」を選んでください。');
+      }
+    }
+    case 2: return encodeURIComponent(text);
+    case 3:
+      try { return decodeURIComponent(text); }
+      catch { throw new Error('URLの％に続く16進数とUTF-8の文字列を確認してください。'); }
+    case 4: return text.replace(/[&<>"']/g, c => entities[c]);
+    case 5: return unescapeHTML(text);
+  }
+}
+
+const $ = id => document.getElementById(id);
+const mode = $('mode'), source = $('source'), result = $('result'), file = $('file');
+const run = $('run'), swap = $('swap'), copy = $('copy'), dataURL = $('dataURL');
+let revision = 0;
+function count(text) {
+  let n = 0;
+  for (const c of text) n++;
+  return n.toLocaleString('ja-JP') + '文字';
+}
+function display(value) {
+  result.value = value;
+  $('length').textContent = count(result.value);
+  copy.disabled = swap.disabled = !value;
+}
+function reset() {
+  revision++;
+  const m = mode.selectedIndex;
+  file.hidden = m !== 6;
+  source.hidden = m === 6;
+  $('label').htmlFor = m === 6 ? 'file' : 'source';
+  $('format').hidden = m !== 0 && m !== 6;
+  $('count').textContent = m === 6 ? (file.files[0]?.size || 0) + ' バイト' : count(source.value);
+  run.disabled = m === 6 ? !file.files[0]?.size : !source.value || ([1,7].includes(m) && !source.value.trim());
+  run.textContent = m === 7 ? 'ダウンロード' : '変換する';
+  $('status').textContent = '';
+  $('error').textContent = m === 6 && file.files[0]?.size === 0 ? '空のファイルです。' : '';
+  display('');
+}
+source.oninput = file.onchange = mode.onchange = dataURL.onchange = reset;
+run.onclick = async () => {
+  reset();
+  const current = revision;
+  const m = mode.selectedIndex;
+  try {
+    if (m === 6) {
+      run.disabled = true;
+      $('status').textContent = '読み込み中…';
+      const input = file.files[0];
+      const buffer = await input.arrayBuffer();
+      if (current !== revision) return;
+      const prefix = dataURL.checked ? 'data:' + (input.type || 'application/octet-stream') + ';base64,' : '';
+      display(prefix + encode(new Uint8Array(buffer)));
+    } else if (m === 7) {
+      const bytes = decode(source.value);
+      const link = document.createElement('a');
+      const url = URL.createObjectURL(new Blob([bytes], {type:'application/octet-stream'}));
+      link.href = url;
+      link.download = 'decoded.bin';
+      setTimeout(() => URL.revokeObjectURL(url), 30000);
+      link.click();
+      $('status').textContent = 'decoded.bin（' + bytes.length + ' バイト）の保存を開始しました。';
+    } else {
+      display(convert(m, source.value, dataURL.checked));
+    }
+  } catch (e) {
+    if (current === revision) $('error').textContent = m === 6 ? 'ファイルを変換できません。サイズや読み取り権限を確認してください。' : e.message;
+  } finally {
+    if (current === revision && m === 6) {
+      run.disabled = false;
+      $('status').textContent = '';
+    }
+  }
+};
+swap.onclick = () => {
+  const previous = source.value;
+  const m = mode.selectedIndex;
+  source.value = result.value;
+  mode.selectedIndex = m ^ 1;
+  reset();
+  if (m !== 6) display(previous);
+};
+copy.onclick = async () => {
+  const current = revision;
+  try {
+    await navigator.clipboard.writeText(result.value);
+    if (current === revision) $('status').textContent = 'コピーしました。';
+  } catch {
+    if (current !== revision) return;
+    result.select();
+    $('error').textContent = '選択した出力を手動でコピーしてください。';
+  }
+};
+reset();
+</script>
+</body>
+</html>

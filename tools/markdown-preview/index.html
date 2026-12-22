@@ -1,0 +1,237 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Markdownプレビュー＆HTML変換｜ブラウザ完結・外部送信なし</title>
+<meta name="description" content="Markdownをブラウザ内だけでプレビューしHTMLへ変換。入力データは外部送信されない。">
+<meta property="og:title" content="Markdownプレビュー＆HTML変換｜ブラウザ完結・外部送信なし">
+<meta property="og:type" content="website">
+<meta property="og:description" content="Markdownをブラウザ内だけでプレビューしHTMLへ変換。入力データは外部送信されない。">
+<!-- TODO: 公開URLに置換 -->
+<meta property="og:url" content="https://idsenee.github.io/hayato-tools/tools/markdown-preview/">
+<link rel="stylesheet" href="../../assets/common.css">
+<script type="application/ld+json">
+{"@context":"https://schema.org","@type":"WebApplication","name":"Markdownプレビュー＆HTML変換","applicationCategory":"UtilitiesApplication","operatingSystem":"Any","offers":{"@type":"Offer","price":0,"priceCurrency":"JPY"}}
+</script>
+<style>
+body{max-width:1120px}
+.row,.panes{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.panes{margin:16px 0;align-items:stretch;gap:18px}
+.panes section{flex:1 1 350px;min-width:0}
+textarea,article{display:block;width:100%;height:22rem;overflow:auto;padding:14px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:inherit;margin-top:6px}
+textarea{font:16px/1.6 monospace;resize:vertical}
+article{background:var(--paper)}
+article h1{font-size:1.6rem}
+article p{margin:.6em 0;color:inherit}
+article :first-child{margin-top:0}
+blockquote{border-left:4px solid var(--accent);margin:1em 0;padding-left:12px}
+pre,code,th{background:var(--wash)}
+pre{overflow:auto;padding:10px}
+table{border-collapse:collapse}
+td,th{padding:5px 10px;border:1px solid var(--line)}
+article span{color:var(--accent);text-decoration:underline}
+output{margin-left:auto;color:var(--muted)}
+#status{color:var(--error)}
+details{margin-top:12px}
+summary{cursor:pointer}
+#html{height:10rem}
+@media(max-width:600px){textarea,article{height:15rem}}
+</style>
+</head>
+<body>
+<header><a href="../../">1日1ツール工房</a></header>
+<main>
+<h1>Markdownプレビュー＆HTML変換</h1>
+<p>入力データは外部送信されません。処理はすべてあなたのブラウザ内で行われます。</p>
+<div class="card">
+<div class="row">
+<input type="file" id="file" accept=".md,.markdown,.txt,text/plain,text/markdown" hidden>
+<button id="open">ファイル読込</button><button id="sample">サンプルを試す</button>
+<output id="stats"></output>
+</div>
+<div class="panes">
+<section><label for="source"><b>Markdown入力</b></label>
+<textarea id="source" placeholder="# タイトル&#10;&#10;ここに文章を貼り付けてください" spellcheck="false"></textarea></section>
+<section><b id="label">プレビュー</b><article id="preview" aria-labelledby="label"></article></section>
+</div>
+<div class="row">
+<button class="primary" id="copy" disabled>HTMLをコピー</button>
+<button id="save" disabled>HTMLを保存</button>
+<button id="md" disabled>.mdを保存</button>
+</div>
+<div role="status" id="status"></div>
+<details id="result"><summary>変換後のHTMLを確認</summary><textarea id="html" aria-label="HTML出力" readonly></textarea></details>
+</div>
+<h2>使い方</h2>
+<ol><li>Markdownを貼り付けるか、UTF-8のファイルを読み込みます。</li>
+<li>プレビューを見ながら文章を編集します。</li>
+<li>HTMLをコピーするか、HTMLまたはMarkdownで保存します。</li></ol>
+<h2>よくある質問</h2>
+<dl>
+<dt>画像やリンクを開けますか？</dt><dd>通信を防ぐため、プレビューでは画像を代替テキストで示し、リンクを無効にします。保存したHTMLを開くと外部画像が読み込まれる場合があります。</dd>
+<dt>どの記法に対応していますか？</dt><dd>見出し、強調、リスト、表、コード、リンク、画像、引用、水平線に対応します。生のHTMLは文字として表示します。複雑な入れ子には対応していません。</dd>
+<dt>読了時間の目安は？</dt><dd>記号や改行を含む入力文字数をもとに、毎分500文字で計算します。</dd>
+</dl>
+<!-- TODO: 有料版で独自CSSを使った記事テンプレートの保存に対応 -->
+<aside><a href="#">有料版（準備中）</a>　記事ごとのデザインをテンプレートとして保存</aside>
+</main>
+<script>
+'use strict';
+const escapeHTML = text => text.replaceAll('&','&amp;').replaceAll('<','&lt;')
+  .replaceAll('>','&gt;').replaceAll('"','&quot;').replaceAll("'","&#39;");
+
+function safeURL(url) {
+  if (/[\s\\\x00-\x1f]/.test(url)) return false;
+  if (/^https?:\/\//i.test(url)) return URL.canParse(url);
+  return !/^(?:\/\/|[^/?#]*:)/.test(url);
+}
+
+function inline(text, preview, depth = 0) {
+  if (depth > 3) return escapeHTML(text);
+  const token = /\x60([^\x60]+)\x60|(!?)\[([^\[\]]*)\]\(([^()\s]+)\)|(\*\*|__|\*|_)(.+?)\5/g;
+  let out = '', pos = 0;
+  for (const match of text.matchAll(token)) {
+    const [raw, code, image, label, url, mark, body] = match;
+    out += escapeHTML(text.slice(pos,match.index));
+    pos = match.index + raw.length;
+    if (code) out += '<code>'+escapeHTML(code)+'</code>';
+    else if (mark) {
+      const tag = mark.length === 2 ? 'strong' : 'em';
+      out += '<'+tag+'>'+inline(body,preview,depth+1)+'</'+tag+'>';
+    } else if (!safeURL(url)) out += escapeHTML(raw);
+    else {
+      const name = escapeHTML(label), target = escapeHTML(url);
+      if (preview) out += image ? '【画像：'+(name || '説明なし')+'】' : '<span>'+name+'</span>';
+      else out += image ? '<img src="'+target+'" alt="'+name+'">' : '<a href="'+target+'">'+name+'</a>';
+    }
+  }
+  return out + escapeHTML(text.slice(pos));
+}
+
+function render(source, preview = false) {
+  const lines = source.replace(/\r\n?/g,'\n').split('\n'), blocks = [];
+  const format = s => inline(s,preview);
+  const cells = s => s.trim().replace(/^\||\|$/g,'').split('|').map(v => v.trim());
+  const list = /^(?:([-+*])|\d+\.)\s+(.+)/;
+  const rule = /^(?:-{3,}|\*{3,}|_{3,})$/;
+  const tableStart = i => lines[i].includes('|') && lines[i+1]?.includes('|') &&
+    cells(lines[i+1]).every(v => /^:?-{3,}:?$/.test(v));
+  let i = 0;
+  while (i < lines.length) {
+    const line = lines[i].trim();
+    if (!line) { i++; continue; }
+    const heading = line.match(/^(#{1,6})\s+(.+)/);
+    const item = line.match(list);
+    if (line.startsWith('```')) {
+      const start = ++i;
+      while (i < lines.length && lines[i].trim() !== '```') i++;
+      blocks.push('<pre><code>'+escapeHTML(lines.slice(start,i++).join('\n'))+'</code></pre>');
+    } else if (heading) {
+      const tag = 'h'+heading[1].length;
+      blocks.push('<'+tag+'>'+format(heading[2])+'</'+tag+'>');
+      i++;
+    } else if (rule.test(line)) {
+      blocks.push('<hr>');
+      i++;
+    } else if (tableStart(i)) {
+      const row = (s,t) => '<tr>'+cells(s).map(v => '<'+t+'>'+format(v)+'</'+t+'>').join('')+'</tr>';
+      let table = '<table><thead>'+row(line,'th')+'</thead><tbody>';
+      i += 2;
+      while (lines[i]?.includes('|')) table += row(lines[i++],'td');
+      blocks.push(table+'</tbody></table>');
+    } else if (item) {
+      const tag = item[1] ? 'ul' : 'ol';
+      let items = '', next;
+      while ((next = lines[i]?.trim().match(list)) && Boolean(next[1]) === Boolean(item[1])) {
+        items += '<li>'+format(next[2])+'</li>';
+        i++;
+      }
+      blocks.push('<'+tag+'>'+items+'</'+tag+'>');
+    } else if (line.startsWith('>')) {
+      const quote = [];
+      while (lines[i]?.trim().startsWith('>')) quote.push(format(lines[i++].trim().slice(1).trim()));
+      blocks.push('<blockquote>'+quote.join('<br>')+'</blockquote>');
+    } else {
+      const paragraph = [format(line)];
+      i++;
+      while (lines[i]?.trim()) {
+        const s = lines[i].trim();
+        if (/^(?:#{1,6}\s|>|```)/.test(s) || list.test(s) || rule.test(s) || tableStart(i)) break;
+        paragraph.push(format(s));
+        i++;
+      }
+      blocks.push('<p>'+paragraph.join('\n')+'</p>');
+    }
+  }
+  return blocks.join('\n');
+}
+
+const el = id => document.getElementById(id);
+const source = el('source'), html = el('html'), statusBox = el('status');
+let revision = 0;
+function update() {
+  revision++;
+  statusBox.textContent = '';
+  const text = source.value;
+  const count = Array.from(text).length;
+  el('stats').textContent = count+'文字 ・ 読了約'+Math.ceil(count/500)+'分';
+  try {
+    html.value = render(text);
+    el('preview').innerHTML = render(text,true);
+  } catch {
+    html.value = '';
+    el('preview').textContent = '';
+    statusBox.textContent = '変換できませんでした。入力を分割してください。';
+  }
+  for (const id of ['copy','save','md']) el(id).disabled = !html.value;
+}
+source.oninput = update;
+el('sample').onclick = () => {
+  source.value = '# 春の散歩\n\n**持ち物**と*予定*を確認。\n\n- 水筒\n- 地図\n\n| 時刻 | 場所 |\n| --- | --- |\n| 10時 | 駅前 |\n\n> 雨天は延期\n\n---\n\n[案内](https://example.com/)\n\n![桜並木](sakura.jpg)\n\n```\n<p>こんにちは</p>\n```';
+  update();
+};
+el('open').onclick = () => el('file').click();
+el('file').onchange = async event => {
+  const file = event.target.files[0];
+  if (!file) return;
+  event.target.value = '';
+  const current = ++revision;
+  try {
+    const text = new TextDecoder('utf-8',{fatal:true}).decode(await file.arrayBuffer());
+    if (current !== revision) return;
+    if (!text.trim() || text.includes('\0')) throw Error();
+    source.value = text;
+    update();
+  } catch {
+    if (current === revision) statusBox.textContent = '空でないUTF-8のテキストファイルを選んでください。';
+  }
+};
+el('copy').onclick = async () => {
+  try {
+    await navigator.clipboard.writeText(html.value);
+    statusBox.textContent = 'HTMLをコピーしました。';
+  } catch {
+    el('result').open = true;
+    html.select();
+    statusBox.textContent = '自動コピーできません。選択したHTMLを手動でコピーしてください。';
+  }
+};
+function download(ext,content) {
+  try {
+    const a = document.createElement('a');
+    a.download = 'document.'+ext;
+    a.href = URL.createObjectURL(new Blob([content],{type:'text/'+(ext === 'md' ? 'markdown':'html')+';charset=utf-8'}));
+    setTimeout(() => URL.revokeObjectURL(a.href),30000);
+    a.click();
+  } catch {
+    statusBox.textContent = '保存できませんでした。ブラウザの設定をご確認ください。';
+  }
+}
+el('save').onclick = () => download('html','<!doctype html>\n<html lang="ja"><meta charset="utf-8"><title>Markdown</title><body>\n'+html.value+'\n</body></html>');
+el('md').onclick = () => download('md',source.value);
+update();
+</script>
+</body>
+</html>

@@ -1,0 +1,186 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'self' 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>タイムスタンプ・日付変換｜ブラウザ完結・外部送信なし</title>
+<meta name="description" content="Unixタイムスタンプと日時の相互変換をブラウザ内だけで実行。入力データは外部送信されない。">
+<meta property="og:title" content="タイムスタンプ・日付変換｜ブラウザ完結・外部送信なし">
+<meta property="og:type" content="website">
+<meta property="og:description" content="Unix秒・ミリ秒と日時を相互変換。日数と営業日も計算できます。">
+<meta property="og:url" content="https://idsenee.github.io/hayato-tools/tools/timestamp-converter/">
+<link rel="stylesheet" href="../../assets/common.css">
+<script type="application/ld+json">
+{"@context":"https://schema.org","@type":"WebApplication","name":"タイムスタンプ・日付変換","applicationCategory":"DeveloperApplication","operatingSystem":"Any","offers":{"@type":"Offer","price":0,"priceCurrency":"JPY"}}
+</script>
+<style>
+.row {display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:12px 0}
+.grow {flex:1 1 200px;min-width:0}
+input,select {font:inherit;color:inherit;background:var(--paper);border:1px solid var(--line);padding:9px;border-radius:9px;max-width:100%}
+input {display:block;width:100%;min-width:0;margin:5px 0 12px}
+#clock,output {color:var(--accent);font-weight:bold;font-variant-numeric:tabular-nums}
+#clock {display:block;font-size:1.25rem}
+.now {background:var(--wash);padding:12px;border-radius:10px}
+pre {white-space:pre-wrap;overflow-wrap:anywhere;font-size:1rem}
+[role=alert] {color:var(--error)}
+.card {margin-bottom:20px}
+output {display:block;margin-top:10px}
+</style>
+</head>
+<body>
+<header><a href="../../">1日1ツール工房</a></header>
+<main>
+<h1>タイムスタンプ・日付変換</h1>
+<p>入力データは外部送信されません。処理はすべてあなたのブラウザ内で行われます。</p>
+<section class="card">
+<div class="row">
+<label for="zone">タイムゾーン</label>
+<select id="zone"><option>JST</option><option>UTC</option><option value="local">ローカル（端末）</option></select>
+</div>
+<div class="row now">
+<div class="grow">現在時刻<strong id="clock"></strong></div>
+<button id="use">現在時刻を入力</button>
+</div>
+<div class="row">
+<label for="mode">入力形式</label>
+<select id="mode"><option value="s">Unix秒</option><option value="ms">Unixミリ秒</option><option value="date">日時</option></select>
+</div>
+<label for="value" id="hint"></label>
+<input id="value" autocomplete="off">
+<button class="primary" id="convert" disabled>変換</button>
+<button id="copy" disabled>結果をコピー</button>
+<div role="alert" id="error"></div>
+<pre aria-live="polite" id="result"></pre>
+<div role="status" id="notice"></div>
+</section>
+<section class="card">
+<h2>日付の差分</h2>
+<div class="row">
+<label class="grow">開始日<input type="date" id="start"></label>
+<label class="grow">終了日<input type="date" id="end"></label>
+</div>
+<button id="calculate" disabled>日数を計算</button>
+<output id="days"></output>
+<div role="alert" id="warning"></div>
+<small>開始日を含み、終了日は含みません。営業日目安は土日を除き、祝日は平日として数えます。</small>
+</section>
+<h2>使い方</h2>
+<ol>
+<li>タイムゾーンと入力形式を選びます。</li>
+<li>数値または日時を入力し、「変換」を押します。</li>
+<li>結果を確認し、「結果をコピー」で全形式をまとめてコピーします。</li>
+</ol>
+<h2>よくある質問</h2>
+<dl>
+<dt>Unix秒とミリ秒の違いは？</dt>
+<dd>1970年1月1日 00:00 UTC からの経過時間です。1秒は1,000ミリ秒で、秒は小数第3位まで入力できます。</dd>
+<dt>日時はどの地域の時刻ですか？</dt>
+<dd>JSTは日本時間、UTCは協定世界時、ローカルは端末の設定です。日時入力は選択地域の時刻として扱い、ISO 8601 と RFC 2822 は常に UTC で表示します。</dd>
+<dt>同じ日を指定すると何日ですか？</dt>
+<dd>日数も営業日目安も0日です。</dd>
+</dl>
+<aside><a href="#">有料版（準備中）</a>
+<!-- TODO: CSV内のタイムスタンプを複数のタイムゾーンに一括変換する。 -->
+</aside>
+</main>
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+const hour = 3600000;
+function display(ms, zone) {
+  const offset = zone === 'local' ? -new Date(ms).getTimezoneOffset()*60000 :
+    zone === 'JST' ? 9*hour : 0;
+  return new Date(ms+offset).toISOString().slice(0,-1).replace('T',' ');
+}
+function parseTime(value, mode, zone) {
+  let ms;
+  if (mode === 'date') {
+    const parts = /^(\d{4}-\d\d-\d\d)[ T](\d\d:\d\d)(?::(\d\d)(?:\.(\d{1,3}))?)?$/.exec(value);
+    if (!parts) throw Error('日時を入力例の形式で指定してください。');
+    const stamp = parts[1]+'T'+parts[2]+':'+(parts[3] || '00')+'.'+(parts[4] || '').padEnd(3,'0');
+    ms = Date.parse(stamp + ({local:'',JST:'+09:00',UTC:'Z'})[zone]);
+    if (!Number.isFinite(ms) || display(ms,zone) !== stamp.replace('T',' '))
+      throw Error('存在しない日時です。');
+  } else {
+    const pattern = mode === 's' ? /^[+-]?\d+(?:\.\d{1,3})?$/ : /^[+-]?\d+$/;
+    if (!pattern.test(value)) throw Error(mode === 's' ? '秒は小数第3位までの数値で入力してください。' : 'ミリ秒は整数で入力してください。');
+    ms = Math.round(Number(value)*(mode === 's' ? 1000 : 1));
+  }
+  const year = new Date(ms).getUTCFullYear();
+  if (!(year >= 1900 && year <= 9999)) throw Error('UTCで1900年から9999年までに対応しています。');
+  return ms;
+}
+function formats(ms,zone) {
+  const d = new Date(ms);
+  return ['日時（'+(zone==='local'?'ローカル':zone)+'） '+display(ms,zone),
+    'Unix秒 '+ms/1000, 'Unixミリ秒 '+ms,
+    'ISO 8601  '+d.toISOString(), 'RFC 2822  '+d.toUTCString().replace('GMT','+0000')].join('\n');
+}
+function difference(start,end) {
+  const count = (end-start)/86400000;
+  if (!Number.isInteger(count) || count<0) throw Error('開始日以降の終了日を指定してください。');
+  let work = Math.floor(count/7)*5;
+  const first = new Date(start).getUTCDay();
+  for (let i=0;i<count%7;i++) {
+    const day = (first+i)%7;
+    if (day>0 && day<6) work++;
+  }
+  return [count,work];
+}
+const mode = $('mode'), zone = $('zone'), field = $('value');
+function resetResult() {
+  $('convert').disabled = !field.value.trim();
+  $('copy').disabled = true;
+  $('result').textContent = $('error').textContent = $('notice').textContent = '';
+}
+function configure() {
+  field.value = '';
+  field.placeholder = {s:'1704067200',ms:'1704067200000',date:'2024-01-01 09:00:00.000'}[mode.value];
+  $('hint').textContent = '入力例　'+field.placeholder;
+  resetResult();
+}
+function tick() { $('clock').textContent = display(Date.now(),zone.value).slice(0,-4); }
+function convert() {
+  resetResult();
+  try {
+    const ms = parseTime(field.value.trim(),mode.value,zone.value);
+    $('result').textContent = formats(ms,zone.value);
+    $('copy').disabled = false;
+  } catch (e) { $('error').textContent = e.message; }
+}
+mode.onchange = configure;
+field.oninput = resetResult;
+zone.onchange = () => { tick(); if (field.value.trim()) convert(); };
+$('convert').onclick = convert;
+$('use').onclick = () => {
+  const now = Date.now();
+  field.value = mode.value === 'date' ? display(now,zone.value) : now/(mode.value==='s'?1000:1);
+  convert();
+};
+$('copy').onclick = async () => {
+  try {
+    await navigator.clipboard.writeText($('result').textContent);
+    $('notice').textContent = 'コピーしました。';
+  } catch {
+    $('notice').textContent = 'コピーできませんでした。結果を選択してコピーしてください。';
+  }
+};
+const start = $('start'), end = $('end');
+start.oninput = end.oninput = () => {
+  $('days').textContent = '';
+  $('warning').textContent = start.validity.badInput || end.validity.badInput ? '正しい日付を入力してください。' : '';
+  $('calculate').disabled = !start.value || !end.value;
+};
+$('calculate').onclick = () => {
+  try {
+    const [count,work] = difference(start.valueAsNumber,end.valueAsNumber);
+    $('days').textContent = '日数 '+count+'日　営業日目安 '+work+'日';
+  } catch (e) { $('warning').textContent = e.message; }
+};
+configure();
+tick();
+setInterval(tick,1000);
+</script>
+</body>
+</html>

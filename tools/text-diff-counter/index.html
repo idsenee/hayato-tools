@@ -1,0 +1,254 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'self' 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>文字数カウント・テキスト差分｜ブラウザ完結・外部送信なし</title>
+<meta name="description" content="文字数カウントとテキスト差分比較をブラウザ内だけで実行。入力データは外部送信されない。">
+<meta property="og:title" content="文字数カウント・テキスト差分｜ブラウザ完結・外部送信なし">
+<meta property="og:type" content="website">
+<meta property="og:description" content="文字数カウントとテキスト差分比較をブラウザ内だけで実行。入力データは外部送信されない。">
+<meta property="og:url" content="https://idsenee.github.io/hayato-tools/tools/text-diff-counter/">
+<link rel="stylesheet" href="../../assets/common.css">
+<script type="application/ld+json">
+{"@context":"https://schema.org","@type":"WebApplication","name":"文字数カウント・テキスト差分","applicationCategory":"UtilitiesApplication","operatingSystem":"Any","offers":{"@type":"Offer","price":0,"priceCurrency":"JPY"}}
+</script>
+<style>
+.pair {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+@media(max-width:620px){.pair {grid-template-columns:100%}}
+label {display:block;font-weight:bold}
+input {display:block;max-width:100%;margin:8px 0}
+textarea {box-sizing:border-box;width:100%;padding:12px;border:1px solid var(--line);border-radius:10px;
+ background:var(--bg);color:inherit;font:inherit;resize:vertical}
+.actions {display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}
+#status {color:var(--error)}
+#report {overflow-wrap:anywhere}
+dl {display:grid;grid-template-columns:1fr auto;gap:4px 10px}
+dd {margin:0;font-variant-numeric:tabular-nums}
+#diff {white-space:pre-wrap;font-family:monospace}
+#diff div {padding:2px 8px}
+.add {background:#dbf8e6;color:#105832}
+.del {background:#ffe4e2;color:#892525}
+</style>
+</head>
+<body>
+<header><a href="../../">1日1ツール工房</a></header>
+<main>
+<h1>文字数カウント・テキスト差分</h1>
+<p>入力データは外部送信されません。処理はすべてあなたのブラウザ内で行われます。</p>
+<section class="card">
+<div class="pair">
+<div>
+<label for="a">本文 A</label>
+<textarea id="a" rows="8" placeholder="ここに文章を貼り付け" spellcheck="false"></textarea>
+<input type="file" accept=".txt,text/plain" aria-label="本文 A を読み込む">
+</div>
+<div>
+<label for="b">比較文 B（任意）</label>
+<textarea id="b" rows="8" placeholder="変更後の文章を貼り付け" spellcheck="false"></textarea>
+<input type="file" accept=".txt,text/plain" aria-label="比較文 B を読み込む">
+</div>
+</div>
+<small>UTF-8 のテキストファイルに対応（各 1 MB まで）</small>
+<div class="actions">
+<button id="run" class="primary" disabled>集計・比較</button>
+<button id="copy" disabled>結果をコピー</button>
+<button id="save" disabled>結果を保存（.txt）</button>
+</div>
+<div id="status" role="status"></div>
+<div id="report"></div>
+</section>
+<h2>使い方</h2>
+<ol>
+<li>本文を貼り付けるか、ファイルを読み込みます。</li>
+<li>差分を見る場合は比較文も入力し、「集計・比較」を押します。</li>
+<li>集計と差分を確認し、必要に応じてコピーまたは保存します。</li>
+</ol>
+<h2>よくある質問</h2>
+<dl style="display:block">
+<dt>文字数や段落はどう数えますか？</dt>
+<dd>改行を除く Unicode コードポイントを数えます。空白なしでは全角スペースやタブも除きます。空行で段落を区切り、末尾の改行後も1行と数えます。</dd>
+<dt>読了時間と原稿用紙の目安は？</dt>
+<dd>空白なしで毎分500字、原稿用紙は空白込みで1枚400字として切り上げます。実際の行送りは考慮しません。</dd>
+<dt>差分の記号は何を表しますか？</dt>
+<dd>本文 A から削除した行は赤の「−」、比較文 B で追加した行は緑の「＋」です。空白だけの変更も区別します。</dd>
+</dl>
+<aside><a href="#">有料版（準備中）</a>
+<!-- TODO: 複数の原稿の改訂履歴を比較し、変更箇所を一覧で出力する。 -->
+</aside>
+</main>
+<script>
+'use strict';
+function statistics(text) {
+  const lines = text.split('\n');
+  const count = Array.from(text.replaceAll('\n','')).length;
+  const compact = Array.from(text.replace(/\s/g,'')).length;
+  let paragraphs = 0, inside = false;
+  for (const line of lines) {
+    const hasText = Boolean(line.trim());
+    if (hasText && !inside) paragraphs++;
+    inside = hasText;
+  }
+  return {
+    '文字数（空白あり）': count,
+    '文字数（空白なし）': compact,
+    '行数': text ? lines.length : 0,
+    '段落数': paragraphs,
+    '読了時間': Math.ceil(compact / 500) + '分',
+    '原稿用紙': Math.ceil(count / 400) + '枚'
+  };
+}
+
+function frequent(text) {
+  const counts = new Map();
+  function add(word) {
+    const key = word.toLowerCase();
+    counts.set(key, (counts.get(key) || 0) + 1);
+  }
+  if (Intl.Segmenter) {
+    const segmenter = new Intl.Segmenter('ja', {granularity:'word'});
+    for (const line of text.split('\n')) {
+      if (!line.trim()) continue;
+      for (const part of segmenter.segment(line)) {
+        if (part.isWordLike) add(part.segment);
+      }
+    }
+  } else {
+    for (const word of text.match(/[\p{L}\p{N}]+/gu) || []) add(word);
+  }
+  return [...counts].sort((a,b) => b[1] - a[1]).slice(0,10);
+}
+
+function diff(a,b) {
+  const m = a.length, n = b.length, width = n + 1;
+  if (m+n > 10000 || m*n > 4000000) {
+    throw new Error('差分は合計1万行、行数の積400万までです。分割して比較してください。');
+  }
+  // 各位置から末尾までの最長共通部分列の長さ
+  const lengths = new Uint16Array((m+1)*width);
+  for (let i=m-1; i>=0; i--) {
+    for (let j=n-1; j>=0; j--) {
+      const k = i*width+j;
+      lengths[k] = a[i] === b[j] ? lengths[k+width+1]+1
+        : Math.max(lengths[k+width], lengths[k+1]);
+    }
+  }
+  const rows = [];
+  let i=0, j=0;
+  while (i<m || j<n) {
+    const k = i*width+j;
+    if (i<m && j<n && a[i] === b[j]) {
+      rows.push([' ',a[i++]]);
+      j++;
+    } else if (j===n || (i<m && lengths[k+width]>=lengths[k+1])) {
+      rows.push(['-',a[i++]]);
+    } else rows.push(['+',b[j++]]);
+  }
+  return rows;
+}
+
+const byId = id => document.getElementById(id);
+const fields = [byId('a'),byId('b')];
+const run = byId('run'), copy = byId('copy'), save = byId('save');
+const report = byId('report'), message = byId('status');
+let output = '';
+function reset() {
+  report.replaceChildren();
+  output = message.textContent = '';
+  run.disabled = !fields.some(field => field.value);
+  save.disabled = copy.disabled = true;
+}
+fields.forEach((field,index) => {
+  const input = document.querySelectorAll('input')[index];
+  field.oninput = reset;
+  input.onchange = async () => {
+    const file = input.files[0];
+    if (!file) return;
+    input.value = '';
+    input.disabled = field.readOnly = true;
+    try {
+      if (file.size > 1000000) throw new Error();
+      const text = new TextDecoder('utf-8',{fatal:true}).decode(await file.arrayBuffer());
+      if (text.includes('\0')) throw new Error();
+      field.value = text;
+      reset();
+    } catch {
+      message.textContent = '読み込めません。1 MB 以下の UTF-8 テキストを選んでください。';
+    } finally {
+      input.disabled = field.readOnly = false;
+    }
+  };
+});
+
+function append(parent,tag,text) {
+  const node = document.createElement(tag);
+  node.textContent = text;
+  parent.append(node);
+  return node;
+}
+run.onclick = () => {
+  reset();
+  const [a,b] = fields.map(field => field.value);
+  const lines = [];
+  try {
+    const pair = append(report,'div','');
+    pair.className = 'pair';
+    [a,b].forEach((text,index) => {
+      if (!text) return;
+      const box = append(pair,'section','');
+      const title = index ? '比較文 B' : '本文 A';
+      append(box,'h2',title);
+      lines.push(title);
+      const list = append(box,'dl','');
+      for (const [key,value] of Object.entries(statistics(text))) {
+        append(list,'dt',key);
+        append(list,'dd',value);
+        lines.push(key + '：' + value);
+      }
+      const words = frequent(text).map(([word,n]) => word+'（'+n+'回）').join('、') || 'なし';
+      append(box,'strong','単語頻度 上位10語');
+      append(box,'p',words);
+      lines.push('単語頻度 上位10語：'+words,'');
+    });
+    if (a && b) {
+      const rows = diff(a.split('\n'),b.split('\n'));
+      const title = a===b ? '差分なし' : '行単位の差分（A → B）';
+      append(report,'h2',title);
+      lines.push(title);
+      const view = append(report,'div','');
+      view.id = 'diff';
+      if (a!==b) for (const [mark,line] of rows) {
+        const value = mark+' '+line;
+        append(view,'div',value).className = mark==='+' ? 'add' : mark==='-' ? 'del' : '';
+        lines.push(value);
+      }
+    }
+    output = lines.join('\n');
+    save.disabled = copy.disabled = !output;
+  } catch (error) {
+    message.textContent = error.message;
+  }
+};
+copy.onclick = async () => {
+  try {
+    await navigator.clipboard.writeText(output);
+    message.textContent = 'コピーしました。';
+  } catch {
+    message.textContent = 'コピーできません。結果を選択して手動でコピーしてください。';
+  }
+};
+save.onclick = () => {
+  try {
+    const link = document.createElement('a');
+    link.href = URL.createObjectURL(new Blob([output],{type:'text/plain;charset=utf-8'}));
+    link.download = 'text-report.txt';
+    setTimeout(() => URL.revokeObjectURL(link.href),30000);
+    link.click();
+  } catch {
+    message.textContent = '保存できません。コピーをお試しください。';
+  }
+};
+</script>
+</body>
+</html>

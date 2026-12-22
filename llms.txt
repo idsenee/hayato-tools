@@ -1,0 +1,22 @@
+# 1日1ツール工房
+> サーバー不要・DB不要・ブラウザ完結の単機能Webツール集。全ツール入力データを外部送信しない。
+
+## Tools
+- [PDF結合ツール](tools/pdf-merge/): 複数のPDFをブラウザ内だけで結合。外部送信なし。
+- [画像フォーマット一括変換](tools/image-to-webp/): PNG・JPG・WebPをブラウザ内だけで相互変換。外部送信なし。
+- [CSV・JSON・Markdown表 変換](tools/csv-json-md-converter/): CSV・JSON・Markdown表をブラウザ内だけで相互変換。外部送信なし。
+- [原価率・粗利・販売価格 逆算計算機](tools/margin-fee-calculator/): 原価と手数料から販売価格を逆算。外部送信なし。
+- [単一HTMLプレビュー＆ダウンロード](tools/single-html-preview/): HTMLを貼って即プレビュー・保存。外部送信なし。
+- [llms.txt・OGPメタタグ ジェネレーター](tools/llms-txt-generator/): AI可読メタをブラウザ内だけで生成。外部送信なし。
+- [QRコード生成ツール](tools/qr-code-generator/): QRコードをブラウザ内だけで生成。外部送信なし。
+- [パスワード生成ツール](tools/password-generator/): 安全なパスワードをブラウザ内だけで生成。入力データは外部送信されない。
+- [JSON整形・検証ツール](tools/json-formatter/): JSONの整形・圧縮・検証をブラウザ内だけで実行。入力データは外部送信されない。
+- [Base64・URLエンコード変換](tools/base64-converter/): Base64とURLエンコードをブラウザ内だけで相互変換。入力データは外部送信されない。
+- [Markdownプレビュー＆HTML変換](tools/markdown-preview/): Markdownをブラウザ内だけでプレビューしHTMLへ変換。入力データは外部送信されない。
+- [カラーコード変換・パレット](tools/color-code-converter/): カラーコード変換と配色パレット生成をブラウザ内だけで実行。入力データは外部送信されない。
+- [単位変換ツール](tools/unit-converter/): 長さ・重さ・温度・データ量などの単位変換をブラウザ内だけで実行。入力データは外部送信されない。
+- [タイムスタンプ・日付変換](tools/timestamp-converter/): Unixタイムスタンプと日時の相互変換をブラウザ内だけで実行。入力データは外部送信されない。
+- [文字数カウント・テキスト差分](tools/text-diff-counter/): 文字数カウントとテキスト差分比較をブラウザ内だけで実行。入力データは外部送信されない。
+
+## Machine-readable index
+- [tools.json](tools.json)

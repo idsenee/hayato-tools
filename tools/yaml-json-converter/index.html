@@ -1,0 +1,224 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<title>YAML⇔JSON変換ツール｜ブラウザ完結・外部送信なし</title>
+<meta name="description" content="YAMLとJSONの相互変換をブラウザ内だけで実行。入力データは外部送信されない。">
+<meta property="og:title" content="YAML⇔JSON変換ツール｜ブラウザ完結・外部送信なし">
+<meta property="og:type" content="website">
+<meta property="og:description" content="YAMLとJSONの相互変換をブラウザ内だけで実行。入力データは外部送信されない。">
+<meta property="og:url" content="https://idsenee.github.io/hayato-tools/tools/yaml-json-converter/">
+<link rel="stylesheet" href="../../assets/common.css">
+<script type="application/ld+json">
+{"@context":"https://schema.org","@type":"WebApplication","name":"YAML⇔JSON変換ツール","applicationCategory":"ProductivityApplication","operatingSystem":"Any","offers":{"@type":"Offer","price":0,"priceCurrency":"JPY"}}
+</script>
+<link rel="canonical" href="https://idsenee.github.io/hayato-tools/tools/yaml-json-converter/">
+<style>
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+select,textarea{font:inherit;color:inherit;background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:10px}
+.editors{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin:16px 0}
+label{font-weight:600}
+textarea{display:block;width:100%;margin-top:6px;resize:vertical;font:15px/1.55 monospace;white-space:pre;overflow:auto}
+#status{min-height:1.75em;margin-top:10px;color:var(--accent)}
+#status.error{color:var(--error)}
+@media(max-width:620px){.editors{grid-template-columns:minmax(0,1fr)}textarea{height:10em;font-size:16px}button{flex:auto}}
+</style>
+</head>
+<body>
+<header><a href="../../">1日1ツール工房</a></header>
+<main>
+<h1>YAML⇔JSON変換</h1>
+<p>入力データは外部送信されません。処理はすべてあなたのブラウザ内で行われます。</p>
+<section class="card" aria-label="変換と整形">
+<div class="row"><label for="mode">変換方向</label>
+<select id="mode"><option value="yaml">YAML → JSON</option><option value="json">JSON → YAML</option></select></div>
+<div class="editors">
+<label><span id="source">YAML</span> 入力<textarea id="input" rows="12" spellcheck="false" autocomplete="off"></textarea></label>
+<label><span id="target">JSON</span> 出力<textarea id="output" rows="12" readonly spellcheck="false"></textarea></label>
+</div>
+<div class="row">
+<button id="convert" class="primary" disabled>変換</button>
+<button id="format" disabled>整形</button>
+<button id="copy" disabled>コピー</button>
+<button id="save" disabled>ダウンロード</button>
+</div>
+<p id="status" role="status"></p>
+<small>整形すると、入力と同じ形式で出力します。コメントは出力に残りません。</small>
+</section>
+<h2>使い方</h2>
+<ol><li>変換方向を選びます。</li><li>データを貼り付け、「変換」または「整形」を押します。</li><li>出力を確認してコピーするか、ファイルをダウンロードします。</li></ol>
+<h2>よくある質問</h2>
+<dl>
+<dt>どのYAMLに対応していますか？</dt>
+<dd>スペースで字下げしたマップと配列、1行の文字列、JSON形式の数値、true・false・null・~ に対応します。キーは文字列として扱います。インラインの配列・マップと二重引用符のエスケープはJSON形式のみです。</dd>
+<dt>変換できないときは？</dt>
+<dd>タブをスペースに直し、キーのコロンの後に空白を入れてください。アンカー、エイリアス、タグ、複数行の文字列、文書区切りには対応していません。</dd>
+<dt>変換で値は変わりますか？</dt>
+<dd>日付や yes は文字列として扱います。JSONとインライン形式の重複キーは最後の値が残ります。数値はJavaScriptの精度に依存するため、長い番号や精度が重要な値は引用符で囲んでください。</dd>
+</dl>
+<aside><!-- TODO: 有料版では複数ファイルの一括変換に対応する。 -->
+<a href="#">有料版（準備中）</a> − 複数ファイルの一括変換を予定しています。</aside>
+</main>
+<script>
+'use strict';
+function parseJSON(text) {
+  return JSON.parse(text, (_, value) => {
+    if (typeof value === 'number' && !Number.isFinite(value)) throw Error('数値が大きすぎます。');
+    return value;
+  });
+}
+
+function parseYAML(text) {
+  const rows = [];
+  function fail(line, message) { throw Error(line + '行目：' + message); }
+
+  // 引用符内の # と : は文字列の一部。配列項目の「-」は独立した行として扱う。
+  text.split(/\r\n?|\n/).forEach((raw, index) => {
+    const line = index + 1;
+    if (/^ *\t/.test(raw)) fail(line, '字下げにはスペースを使ってください。');
+    let indent = raw.match(/^ */)[0].length;
+    let body = raw.slice(indent).trimEnd();
+    let quote = '', colon = -1, level = 0;
+    for (let i = 0; i < body.length; i++) {
+      const c = body[i];
+      if (quote) {
+        if (quote === '"' && c === '\\') i++;
+        else if (c === quote) {
+          if (c === "'" && body[i+1] === "'") i++;
+          else quote = '';
+        }
+      } else if (c === '#' && (!i || /\s/.test(body[i-1]))) {
+        body = body.slice(0,i).trimEnd();
+        break;
+      } else if ((c === '"' || c === "'") && (!i || /[\s,:\[{]/.test(body[i-1]))) quote = c;
+      else if ('[{'.includes(c)) level++;
+      else if (']}'.includes(c)) level--;
+      else if (!level && c === ':' && (!body[i+1] || /\s/.test(body[i+1]))) {
+        if (colon >= 0) fail(line, 'コロンを含む値は引用符で囲んでください。');
+        colon = i;
+      }
+    }
+    if (!body) return;
+    if (/^(---|\.\.\.)(\s|$)/.test(body)) fail(line, '文書区切りには対応していません。');
+    while (/^-(\s|$)/.test(body)) {
+      rows.push({line, indent, kind:'list', value:''});
+      const width = body.match(/^- */)[0].length;
+      if (body[width] === '\t') fail(line, 'タブは使えません。');
+      body = body.slice(width);
+      indent += width;
+      colon -= width;
+    }
+    if (body) rows.push({line, indent, kind:colon < 0 ? 'scalar' : 'map',
+      key:body.slice(0,colon).trimEnd(), value:body.slice(Math.max(0, colon + 1)).trimStart()});
+  });
+
+  function scalar(s, line, key = false) {
+    if (!s || /^(?:[&*!|>%@\x60\]},]|[?:-](?:\s|$)|<<$)/.test(s))
+      fail(line, '未対応の構文です。文字列は引用符で囲んでください。');
+    if (s.startsWith("'")) {
+      if (!/^'(?:[^']|'')*'$/.test(s)) fail(line, '単一引用符を確認してください。');
+      return s.slice(1,-1).replaceAll("''","'");
+    }
+    if (key && /^[\[{]/.test(s)) fail(line, 'キーには文字列を使ってください。');
+    if (/^["\[{]/.test(s) || (!key && /^(?:true|false|null|-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?)$/.test(s))) {
+      try { return parseJSON(s); }
+      catch { fail(line, 'JSON形式の値を確認してください。'); }
+    }
+    return !key && s === '~' ? null : s;
+  }
+
+  let pos = 0;
+  function block(indent) {
+    const kind = rows[pos].kind;
+    const result = kind === 'list' ? [] : Object.create(null);
+    while (pos < rows.length && rows[pos].indent >= indent) {
+      const r = rows[pos++];
+      if (r.indent !== indent || r.kind !== kind) fail(r.line, '字下げと配列・マップの位置を確認してください。');
+      if (kind === 'scalar') return scalar(r.value,r.line);
+      const next = rows[pos];
+      const value = r.value ? scalar(r.value,r.line) :
+        next && next.indent > indent ? block(next.indent) : null;
+      if (kind === 'list') result.push(value);
+      else {
+        const key = scalar(r.key,r.line,true);
+        if (Object.hasOwn(result,key)) fail(r.line, 'キーが重複しています。');
+        result[key] = value;
+      }
+    }
+    return result;
+  }
+  if (!rows.length) throw Error('データを入力してください。');
+  if (rows[0].indent) fail(rows[0].line,'先頭の字下げを取り除いてください。');
+  const value = block(0);
+  if (pos < rows.length) fail(rows[pos].line,'余分な行があります。');
+  return value;
+}
+
+function toYAML(value, pad = '') {
+  if (value === null || typeof value !== 'object') return JSON.stringify(value);
+  const list = Array.isArray(value);
+  const entries = Object.entries(value);
+  if (!entries.length) return list ? '[]' : '{}';
+  return entries.map(([key, item]) => {
+    const prefix = list ? '-' : JSON.stringify(key) + ':';
+    const nested = item && typeof item === 'object' && Object.keys(item).length;
+    return pad + prefix + (nested ? '\n' : ' ') + toYAML(item,pad + '  ');
+  }).join('\n');
+}
+
+const get = id => document.getElementById(id);
+const input = get('input'), output = get('output'), mode = get('mode');
+let extension;
+function message(text, error = false) {
+  get('status').className = error ? 'error' : '';
+  get('status').textContent = text;
+}
+function reset() {
+  const yaml = mode.value === 'yaml';
+  get('source').textContent = mode.value.toUpperCase();
+  get('target').textContent = yaml ? 'JSON' : 'YAML';
+  input.placeholder = yaml ? 'name: 海\ntags:\n  - 青\n  - 夏' : '{"name":"海","tags":["青","夏"]}';
+  output.value = '';
+  get('convert').disabled = get('format').disabled = !input.value.trim();
+  get('copy').disabled = get('save').disabled = true;
+  message('');
+}
+function run(format) {
+  reset();
+  try {
+    const yaml = mode.value === 'yaml';
+    const data = yaml ? parseYAML(input.value) : parseJSON(input.value);
+    extension = format ? mode.value : yaml ? 'json' : 'yaml';
+    output.value = extension === 'json' ? JSON.stringify(data,null,2) : toYAML(data);
+    get('target').textContent = extension.toUpperCase();
+    get('copy').disabled = get('save').disabled = false;
+    message(format ? '整形しました。' : '変換しました。');
+  } catch (error) {
+    message('エラー：' + error.message,true);
+  }
+}
+input.oninput = mode.onchange = reset;
+get('convert').onclick = () => run(false);
+get('format').onclick = () => run(true);
+get('copy').onclick = async () => {
+  try {
+    await navigator.clipboard.writeText(output.value);
+    message('コピーしました。');
+  } catch {
+    output.select();
+    message('選択した出力を手動でコピーしてください。',true);
+  }
+};
+get('save').onclick = () => {
+  const link = document.createElement('a');
+  link.href = URL.createObjectURL(new Blob([output.value], {type:'text/plain;charset=utf-8'}));
+  link.download = 'converted.' + extension;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href),1000);
+};
+reset();
+</script>
+</body>
+</html>

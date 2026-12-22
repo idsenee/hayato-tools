@@ -716,6 +716,58 @@
       "free": true,
       "paidEdition": "planned",
       "updated": "2026-12-22"
+    },
+    {
+      "slug": "image-mosaic",
+      "name": "画像モザイク・ぼかし",
+      "category": "画像",
+      "description": "画像へのモザイク・ぼかしをブラウザ内だけで実行。画像は外部送信されない。",
+      "path": "tools/image-mosaic/",
+      "input": ["text/plain"],
+      "output": ["text/plain"],
+      "localOnly": true,
+      "free": true,
+      "paidEdition": "planned",
+      "updated": "2026-12-22"
+    },
+    {
+      "slug": "aspect-ratio-calculator",
+      "name": "アスペクト比・解像度計算",
+      "category": "画像",
+      "description": "アスペクト比の計算をブラウザ内だけで実行。入力データは外部送信されない。",
+      "path": "tools/aspect-ratio-calculator/",
+      "input": ["text/plain"],
+      "output": ["text/plain"],
+      "localOnly": true,
+      "free": true,
+      "paidEdition": "planned",
+      "updated": "2026-12-22"
+    },
+    {
+      "slug": "lorem-ipsum-generator",
+      "name": "ダミーテキスト生成",
+      "category": "執筆",
+      "description": "ダミーテキスト生成をブラウザ内だけで実行。入力データは外部送信されない。",
+      "path": "tools/lorem-ipsum-generator/",
+      "input": ["text/plain"],
+      "output": ["text/plain"],
+      "localOnly": true,
+      "free": true,
+      "paidEdition": "planned",
+      "updated": "2026-12-22"
+    },
+    {
+      "slug": "yaml-json-converter",
+      "name": "YAML⇔JSON変換",
+      "category": "データ変換",
+      "description": "YAMLとJSONの相互変換をブラウザ内だけで実行。入力データは外部送信されない。",
+      "path": "tools/yaml-json-converter/",
+      "input": ["text/plain"],
+      "output": ["text/plain"],
+      "localOnly": true,
+      "free": true,
+      "paidEdition": "planned",
+      "updated": "2026-12-22"
     }
   ]
 }

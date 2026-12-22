@@ -1,0 +1,252 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src blob:; base-uri 'none'; form-action 'none'">
+<title>画像モザイク・ぼかし｜ブラウザ完結・外部送信なし</title>
+<meta name="description" content="画像へのモザイク・ぼかしをブラウザ内だけで実行。画像は外部送信されない。">
+<meta property="og:title" content="画像モザイク・ぼかし｜ブラウザ完結・外部送信なし">
+<meta property="og:type" content="website">
+<meta property="og:description" content="画像の複数箇所にモザイク・ぼかし・黒塗りを施し、PNGで保存できます。">
+<meta property="og:url" content="https://idsenee.github.io/hayato-tools/tools/image-mosaic/">
+<link rel="stylesheet" href="../../assets/common.css">
+<script type="application/ld+json">
+{"@context":"https://schema.org","@type":"WebApplication","name":"画像モザイク・ぼかし","applicationCategory":"UtilitiesApplication","operatingSystem":"Any","offers":{"@type":"Offer","price":0,"priceCurrency":"JPY"}}
+</script>
+<style>
+.row {display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-top:16px}
+.row>* {flex:auto}
+select {font:inherit;color:inherit;background:var(--bg);border:1px solid var(--line);padding:8px;border-radius:8px}
+input {accent-color:var(--accent);vertical-align:middle;max-width:60%}
+#stage {position:relative;width:fit-content;max-width:100%;margin:12px auto;background:var(--bg)}
+canvas {display:block;max-width:100%;height:auto;touch-action:none;cursor:crosshair}
+#box {position:absolute;pointer-events:none;background:#474bd833;outline:1px solid black;border:2px dashed white}
+#error {color:var(--error)}
+#status {display:block;margin-top:12px}
+</style>
+</head>
+<body>
+<header><a href="../../">1日1ツール工房</a></header>
+<main>
+<h1>画像モザイク・ぼかし</h1>
+<p>入力データは外部送信されません。処理はすべてあなたのブラウザ内で行われます。</p>
+<div class="card">
+<div id="drop" class="drop">
+<input hidden type="file" id="file" accept="image/png,image/jpeg,image/webp">
+<button id="choose">画像を選択</button>
+<small>またはここにドラッグ＆ドロップ<br>PNG / JPEG / WebP</small>
+</div>
+<div id="error" role="alert"></div>
+<div class="row">
+<label>加工 <select id="mode" disabled>
+<option value="mosaic">モザイク</option>
+<option value="blur">ぼかし</option>
+<option value="black">黒塗り</option>
+</select></label>
+<label>強さ <input id="size" type="range" min="2" max="80" value="16" disabled> <output id="value">16</output> px</label>
+</div>
+<small id="status" role="status">画像を選ぶと、ドラッグで範囲を指定できます。</small>
+<div id="stage" hidden><canvas id="canvas"></canvas><div id="box" hidden></div></div>
+<div class="row">
+<button id="undo" disabled>元に戻す</button>
+<button id="save" class="primary" disabled>PNGをダウンロード</button>
+</div>
+</div>
+<h2>使い方</h2>
+<ol>
+<li>画像を1枚選択するか、点線の枠にドロップします。</li>
+<li>加工方法と強さを選び、画像上で隠したい範囲をドラッグします。指やマウスを離すと適用されます。</li>
+<li>必要な箇所をすべて加工し、仕上がりを確認してPNGをダウンロードします。</li>
+</ol>
+<h2>よくある質問</h2>
+<dl>
+<dt>住所や氏名を隠すには？</dt><dd>モザイクやぼかしでは読める場合があります。余白も含めて黒塗りし、保存後に拡大して確認してください。</dd>
+<dt>強さを変えるとどうなりますか？</dt><dd>次の範囲からモザイクの四角の幅やぼかしの半径が変わります。直前の加工は「元に戻す」でやり直せます。</dd>
+<dt>元画像は変更されますか？</dt><dd>元画像はそのまま残り、元の解像度で別のPNG画像を保存できます。</dd>
+</dl>
+<!-- TODO: 有料版で複数画像の同じ位置を一括加工 -->
+<aside><a href="#">有料版（準備中）</a>では複数画像の同じ位置を一括加工できる予定です。</aside>
+</main>
+<script>
+'use strict';
+const get = id => document.getElementById(id);
+const canvas = get('canvas'), ctx = canvas.getContext('2d', {willReadFrequently:true});
+const mode = get('mode'), size = get('size'), box = get('box'), drop = get('drop');
+const file = get('file'), undo = get('undo'), save = get('save'), error = get('error');
+let ready = false, busy = false, start = null;
+const edits = [];
+
+function sync() {
+  get('choose').disabled = busy;
+  mode.disabled = busy || !ready;
+  size.disabled = mode.disabled || mode.value === 'black';
+  undo.disabled = save.disabled = busy || !edits.length;
+  get('stage').hidden = !ready;
+  if (ready) get('status').textContent =
+    canvas.width+' × '+canvas.height+' px ・ 加工 '+edits.length+' 件 ｜ 画像上をドラッグして範囲を追加';
+}
+mode.onchange = sync;
+size.oninput = () => get('value').value = size.value;
+get('choose').onclick = () => file.click();
+file.onchange = () => { load(file.files[0]); file.value = ''; };
+drop.ondragover = e => { e.preventDefault(); drop.classList.add('active'); };
+drop.ondragleave = () => drop.classList.remove('active');
+drop.ondrop = e => {
+  e.preventDefault();
+  drop.classList.remove('active');
+  load(e.dataTransfer.files[0]);
+};
+
+async function load(image) {
+  if (!image || busy || start) return;
+  if (!['image/png','image/jpeg','image/webp'].includes(image.type)) {
+    error.textContent = 'PNG・JPEG・WebPの画像を選んでください。';
+    return;
+  }
+  busy = true;
+  sync();
+  error.textContent = '';
+  let bitmap;
+  try {
+    bitmap = await createImageBitmap(image);
+    if (bitmap.width * bitmap.height > 16000000 || Math.max(bitmap.width,bitmap.height)>16384) {
+      error.textContent = '1600万画素以下、各辺16384px以下の画像を選んでください。';
+      return;
+    }
+    ready = false;
+    edits.length = 0;
+    canvas.width = bitmap.width;
+    canvas.height = bitmap.height;
+    ctx.drawImage(bitmap,0,0);
+    ready = true;
+  } catch {
+    error.textContent = '画像を読み込めませんでした。別の画像を選んでください。';
+  } finally {
+    bitmap?.close();
+    busy = false;
+    sync();
+  }
+}
+
+function point(e, rect, w, h) {
+  return {
+    x: Math.max(0, Math.min(w, (e.clientX-rect.left)*w/rect.width)),
+    y: Math.max(0, Math.min(h, (e.clientY-rect.top)*h/rect.height))
+  };
+}
+function bounds(a,b) {
+  const x = Math.floor(Math.min(a.x,b.x)), y = Math.floor(Math.min(a.y,b.y));
+  return {x,y,w:Math.ceil(Math.max(a.x,b.x))-x,h:Math.ceil(Math.max(a.y,b.y))-y};
+}
+
+// Average each tile using alpha-weighted colors.
+function mosaic(data,w,h,n) {
+  for (let y=0;y<h;y+=n) for (let x=0;x<w;x+=n) {
+    const right=Math.min(w,x+n), bottom=Math.min(h,y+n);
+    let r=0,g=0,b=0,a=0;
+    for (let j=y;j<bottom;j++) for (let i=x;i<right;i++) {
+      const k=4*(j*w+i), alpha=data[k+3];
+      r+=data[k]*alpha; g+=data[k+1]*alpha; b+=data[k+2]*alpha; a+=alpha;
+    }
+    if (!a) continue;
+    const color=[r/a,g/a,b/a,a/((right-x)*(bottom-y))];
+    for (let j=y;j<bottom;j++) for (let i=x;i<right;i++) data.set(color,4*(j*w+i));
+  }
+}
+
+// Sliding window along rows, then columns. Never sample outside the selection.
+function blurLines(data,length,lines,stride,step,radius) {
+  const line = new Uint8ClampedArray(length*4);
+  for (let j=0;j<lines;j++) {
+    const base=j*step;
+    let r=0,g=0,b=0,a=0;
+    function add(i,sign) {
+      const k=base+i*stride, alpha=sign*data[k+3];
+      r+=data[k]*alpha; g+=data[k+1]*alpha; b+=data[k+2]*alpha; a+=alpha;
+    }
+    for (let i=0;i<Math.min(radius,length);i++) add(i,1);
+    for (let i=0;i<length;i++) {
+      if (i+radius<length) add(i+radius,1);
+      if (i>radius) add(i-radius-1,-1);
+      const k=i*4, count=Math.min(length,i+radius+1)-Math.max(0,i-radius);
+      line[k]=r/(a||1); line[k+1]=g/(a||1); line[k+2]=b/(a||1); line[k+3]=a/count;
+    }
+    for (let i=0;i<length;i++) {
+      for (let c=0;c<4;c++) data[base+i*stride+c]=line[i*4+c];
+    }
+  }
+}
+function apply(data,w,h,type,n) {
+  if (type==='black') {
+    data.fill(0);
+    for (let i=3;i<data.length;i+=4) data[i]=255;
+  } else if (type==='mosaic') mosaic(data,w,h,n);
+  else {
+    blurLines(data,w,h,4,w*4,n);
+    blurLines(data,h,w,w*4,4,n);
+  }
+}
+
+const position = e => point(e,canvas.getBoundingClientRect(),canvas.width,canvas.height);
+canvas.onpointerdown = e => {
+  if (!ready || busy || start || e.button!==0) return;
+  canvas.setPointerCapture(e.pointerId);
+  start = {...position(e),id:e.pointerId};
+  error.textContent = '';
+};
+canvas.onpointermove = e => {
+  if (start?.id!==e.pointerId) return;
+  const {x,y,w,h}=bounds(start,position(e));
+  Object.assign(box.style,{left:x*100/canvas.width+'%',top:y*100/canvas.height+'%',
+    width:w*100/canvas.width+'%',height:h*100/canvas.height+'%'});
+  box.hidden=false;
+};
+canvas.onlostpointercapture = canvas.onpointercancel = e => {
+  if (start?.id===e.pointerId) { start=null; box.hidden=true; }
+};
+canvas.onpointerup = e => {
+  if (start?.id!==e.pointerId) return;
+  const end=position(e), a=start;
+  start=null;
+  box.hidden=true;
+  if (a.x===end.x || a.y===end.y) return;
+  const {x,y,w,h}=bounds(a,end);
+  try {
+    const before=ctx.getImageData(x,y,w,h);
+    const after=new ImageData(before.data.slice(),w,h);
+    apply(after.data,w,h,mode.value,Number(size.value));
+    ctx.putImageData(after,x,y);
+    edits.push({before,x,y});
+    sync();
+  } catch {
+    error.textContent='加工できませんでした。範囲を小さくしてください。';
+  }
+};
+undo.onclick = () => {
+  const {before,x,y}=edits.pop();
+  ctx.putImageData(before,x,y);
+  sync();
+};
+save.onclick = async () => {
+  busy=true;
+  sync();
+  error.textContent='';
+  try {
+    const blob=await new Promise(resolve => canvas.toBlob(resolve,'image/png'));
+    if (!blob) throw new Error();
+    const link=document.createElement('a');
+    link.href=URL.createObjectURL(blob);
+    link.download='image-mosaic.png';
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href),30000);
+  } catch {
+    error.textContent='PNGを保存できませんでした。もう一度お試しください。';
+  } finally {
+    busy=false;
+    sync();
+  }
+};
+</script>
+</body>
+</html>

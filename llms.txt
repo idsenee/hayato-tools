@@ -57,6 +57,10 @@
 - [CSSグラデーション生成](tools/gradient-generator/): CSSグラデーション生成をブラウザ内だけで実行。入力データは外部送信されない。
 - [CSS影・角丸ジェネレータ](tools/shadow-generator/): CSS box-shadow生成をブラウザ内だけで実行。入力データは外部送信されない。
 - [テキスト繰り返し・置換](tools/text-repeater/): テキストの繰り返しと一括置換をブラウザ内だけで実行。入力データは外部送信されない。
+- [画像モザイク・ぼかし](tools/image-mosaic/): 画像へのモザイク・ぼかしをブラウザ内だけで実行。画像は外部送信されない。
+- [アスペクト比・解像度計算](tools/aspect-ratio-calculator/): アスペクト比の計算をブラウザ内だけで実行。入力データは外部送信されない。
+- [ダミーテキスト生成](tools/lorem-ipsum-generator/): ダミーテキスト生成をブラウザ内だけで実行。入力データは外部送信されない。
+- [YAML⇔JSON変換](tools/yaml-json-converter/): YAMLとJSONの相互変換をブラウザ内だけで実行。入力データは外部送信されない。
 
 ## Machine-readable index
 - [tools.json](tools.json)

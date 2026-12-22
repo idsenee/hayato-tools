@@ -1,0 +1,156 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'self' 'unsafe-inline'; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<title>アスペクト比・解像度計算｜ブラウザ完結・外部送信なし</title>
+<meta name="description" content="アスペクト比の計算をブラウザ内だけで実行。入力データは外部送信されない。">
+<meta property="og:title" content="アスペクト比・解像度計算｜ブラウザ完結・外部送信なし">
+<meta property="og:type" content="website">
+<meta property="og:description" content="幅と高さから比率を簡約し、比率を保ったまま新しい解像度を計算できます。">
+<meta property="og:url" content="https://idsenee.github.io/hayato-tools/tools/aspect-ratio-calculator/">
+<link rel="canonical" href="https://idsenee.github.io/hayato-tools/tools/aspect-ratio-calculator/">
+<link rel="stylesheet" href="../../assets/common.css">
+<script type="application/ld+json">
+{"@context":"https://schema.org","@type":"WebApplication","name":"アスペクト比・解像度計算","applicationCategory":"UtilitiesApplication","operatingSystem":"Any","offers":{"@type":"Offer","price":0,"priceCurrency":"JPY"}}
+</script>
+<style>
+.pair {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:12px 0}
+input,select {width:100%;font:inherit;color:inherit;background:var(--bg);padding:10px;border:1px solid var(--line);border-radius:9px}
+.result {background:var(--wash);padding:16px;border-radius:12px;margin:16px 0;display:flex;align-items:center;gap:12px;flex-wrap:wrap;justify-content:space-between}
+#ratio {display:block;color:var(--accent);font-size:1.7rem}
+#error {color:var(--error)}
+table {width:100%;border-collapse:collapse;text-align:left;font-variant-numeric:tabular-nums}
+th,td {padding:7px 2px;border-bottom:1px solid var(--line)}
+td:last-child {text-align:right}
+@media(max-width:420px) {h1 {font-size:1.45rem} table {font-size:.9rem}}
+</style>
+</head>
+<body>
+<header><a href="../../">1日1ツール工房</a></header>
+<main>
+<h1>アスペクト比・解像度計算</h1>
+<p>入力データは外部送信されません。処理はすべてあなたのブラウザ内で行われます。</p>
+<section class="card">
+<h2>元のサイズ</h2>
+<div class="pair">
+<label>幅（px）<input id="width" inputmode="numeric" placeholder="1920"></label>
+<label>高さ（px）<input id="height" inputmode="numeric" placeholder="1080"></label>
+</div>
+<small>1〜999999 の整数で入力してください。比率の数値（例 16 と 9）も使えます。</small>
+<div class="pair">
+<label>変換後の指定<select id="axis"><option value="width">幅を指定</option><option value="height">高さを指定</option></select></label>
+<label>指定値（px）<input id="target" inputmode="numeric" placeholder="任意"></label>
+</div>
+<div id="error" role="alert"></div>
+<div class="result">
+<div aria-live="polite">アスペクト比<strong id="ratio">—</strong><span id="size">幅と高さを入力してください</span></div>
+<button id="copy" class="primary" disabled>結果をコピー</button>
+</div>
+<div id="status" role="status"></div>
+</section>
+<section class="card">
+<h2>解像度プリセット</h2>
+<table>
+<thead><tr><th>比率</th><th>幅 × 高さ（px）</th><th>元のサイズ</th></tr></thead>
+<tbody id="presets"></tbody>
+</table>
+</section>
+<h2>使い方</h2>
+<ol>
+<li>幅と高さを入力するか、表の「適用」を押して比率を確認します。</li>
+<li>サイズを変える場合は、幅か高さを選び、変換後の値を入力します。</li>
+<li>「結果をコピー」で元の比率と表示中の解像度をコピーします。</li>
+</ol>
+<h2>よくある質問（FAQ）</h2>
+<dl>
+<dt>比率はどう求めますか？</dt><dd>幅と高さを最大公約数で割ります。1920 × 1080 なら両方を 120 で割ると 16:9 です。</dd>
+<dt>小数のピクセルはどうなりますか？</dt><dd>最も近い整数に四捨五入します。端数が出ると元の比率とわずかに異なる場合があります。</dd>
+<dt>画像ファイルも変更されますか？</dt><dd>計算するのは寸法だけです。画像編集ソフトに結果を入力して変更してください。</dd>
+</dl>
+<aside>
+<!-- TODO: 有料版では複数の解像度を一括変換してCSVで保存できるようにする。 -->
+<a href="#">有料版（準備中）</a> 複数サイズの一括変換とCSV保存を予定しています。
+</aside>
+</main>
+<script>
+'use strict';
+const byId = id => document.getElementById(id);
+const width = byId('width'), height = byId('height');
+const axis = byId('axis'), target = byId('target');
+const copy = byId('copy'), feedback = byId('status');
+
+function simplify(w, h) {
+  let a = w, b = h;
+  while (b) [a, b] = [b, a % b];
+  return (w / a) + ':' + (h / a);
+}
+
+function calculate(w, h, side, value) {
+  if ([w, h, value].some(v => v !== '' && !/^[0-9]{1,6}$/.test(v))) {
+    throw new Error('各値は半角数字6桁以内の整数で入力してください。');
+  }
+  if ([w, h, value].some(v => v !== '' && Number(v) === 0)) {
+    throw new Error('1以上の値を入力してください。');
+  }
+  if (!w || !h) return null;
+  const ratio = simplify(Number(w), Number(h));
+  let x = Number(w), y = Number(h);
+  if (value) {
+    if (side === 'width') {
+      x = Number(value);
+      y = Math.round(x * h / w);
+    } else {
+      y = Number(value);
+      x = Math.round(y * w / h);
+    }
+    if (!x || !y) throw new Error('計算結果が0pxになるため、指定値を大きくしてください。');
+  }
+  return {ratio, size: (value ? '変換後 ' : '元のサイズ ') + x + ' × ' + y + ' px'};
+}
+
+function update() {
+  feedback.textContent = '';
+  byId('error').textContent = '';
+  let result;
+  try {
+    result = calculate(width.value, height.value, axis.value, target.value);
+  } catch (error) {
+    byId('error').textContent = error.message;
+  }
+  byId('ratio').textContent = result?.ratio ?? '—';
+  byId('size').textContent = result?.size ?? (result === null ? '幅と高さを入力してください' : '');
+  copy.disabled = !result;
+}
+
+for (const field of [width, height, target, axis]) field.addEventListener('input', update);
+copy.addEventListener('click', async () => {
+  const text = byId('ratio').textContent + ' / ' + byId('size').textContent;
+  try {
+    await navigator.clipboard.writeText(text);
+    feedback.textContent = 'コピーしました。';
+  } catch {
+    feedback.textContent = 'コピーできませんでした。結果を選択して手動でコピーしてください。';
+  }
+});
+
+for (const [w, h] of [[1920,1080], [1280,960], [1080,1080], [1080,1920], [1080,1350], [1920,1280]]) {
+  const row = byId('presets').insertRow();
+  row.insertCell().textContent = simplify(w, h);
+  row.insertCell().textContent = w + ' × ' + h;
+  const button = document.createElement('button');
+  button.textContent = '適用';
+  button.setAttribute('aria-label', w + ' × ' + h + ' を適用');
+  button.addEventListener('click', () => {
+    width.value = w;
+    height.value = h;
+    update();
+    width.focus();
+  });
+  row.insertCell().append(button);
+}
+update();
+</script>
+</body>
+</html>

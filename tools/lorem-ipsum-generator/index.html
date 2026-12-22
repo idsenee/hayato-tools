@@ -1,0 +1,166 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<title>ダミーテキスト生成ツール｜ブラウザ完結・外部送信なし</title>
+<meta name="description" content="ダミーテキスト生成をブラウザ内だけで実行。入力データは外部送信されない。">
+<meta property="og:title" content="ダミーテキスト生成ツール｜ブラウザ完結・外部送信なし">
+<meta property="og:type" content="website">
+<meta property="og:description" content="ダミーテキスト生成をブラウザ内だけで実行。入力データは外部送信されない。">
+<meta property="og:url" content="https://idsenee.github.io/hayato-tools/tools/lorem-ipsum-generator/">
+<link rel="stylesheet" href="../../assets/common.css">
+<script type="application/ld+json">
+{"@context":"https://schema.org","@type":"WebApplication","name":"ダミーテキスト生成ツール","applicationCategory":"ProductivityApplication","operatingSystem":"Any","offers":{"@type":"Offer","price":0,"priceCurrency":"JPY"}}
+</script>
+<link rel="canonical" href="https://idsenee.github.io/hayato-tools/tools/lorem-ipsum-generator/">
+<style>
+.settings{display:grid;grid-template-columns:1.4fr 1fr 1fr;gap:12px}
+.settings label{min-width:0}
+select,input,textarea{display:block;width:100%;font:inherit;color:inherit;background:var(--bg);border:1px solid var(--line);border-radius:9px;padding:9px;margin-top:4px}
+textarea{resize:vertical;margin:8px 0 14px;overflow-wrap:anywhere}
+.primary{width:100%;margin-top:14px}
+.row{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+#status{min-height:1.75em;color:var(--accent);margin:6px 0}
+#status.error{color:var(--error)}
+@media(max-width:600px){.settings{grid-template-columns:1fr}.row button{flex:auto}}
+</style>
+</head>
+<body>
+<header><a href="../../">1日1ツール工房</a></header>
+<main>
+<h1>ダミーテキスト生成</h1>
+<p>入力データは外部送信されません。処理はすべてあなたのブラウザ内で行われます。</p>
+<section class="card" aria-label="ダミーテキストの生成">
+<div class="settings">
+<label>文章の種類<select id="language">
+<option value="ja">日本語ダミー文</option>
+<option value="en">英語 Lorem Ipsum</option>
+</select></label>
+<label>段落数<input id="count" type="number" min="1" max="100" value="3" required></label>
+<label>合計文字数<input id="size" type="number" min="1" max="100000" value="300" required></label>
+</div>
+<small>1〜100段落、合計1〜100,000文字（改行を除く）</small>
+<button class="primary" id="run" disabled>テキストを生成</button>
+<p id="status" role="status"></p>
+<div class="row"><label for="result"><strong>生成結果</strong></label><small id="summary"></small></div>
+<textarea id="result" rows="8" readonly spellcheck="false" placeholder="生成した文章がここに表示されます"></textarea>
+<div class="row">
+<button id="copy" disabled>コピー</button>
+<button id="save" disabled>ダウンロード（.txt）</button>
+</div>
+</section>
+<h2>使い方</h2>
+<ol>
+<li>日本語ダミー文または英語 Lorem Ipsum を選びます。</li>
+<li>段落数と合計文字数を入力し、「テキストを生成」を押します。</li>
+<li>文章を確認し、コピーするかテキストファイルをダウンロードします。</li>
+</ol>
+<h2>よくある質問</h2>
+<dl>
+<dt>空白や改行も文字数に含まれますか？</dt>
+<dd>空白や句読点は含みます。段落の間に入る空行は含みません。</dd>
+<dt>各段落は何文字になりますか？</dt>
+<dd>合計文字数を均等に分け、余りを先頭から1文字ずつ配ります。各段落に最低1文字が必要です。</dd>
+<dt>文や単語の途中で切れるのはなぜですか？</dt>
+<dd>指定文字数に合わせて各段落の末尾を切りそろえるためです。</dd>
+</dl>
+<aside><!-- TODO: 有料版で独自の例文セットを登録できるようにする -->
+<a href="#" aria-disabled="true" onclick="return false">有料版（準備中）</a>｜独自の例文セットの登録を予定しています。</aside>
+</main>
+<script>
+'use strict';
+const samples = {
+  ja: [
+    '朝の光が窓から差し込み、机の上の白い紙を照らしています。窓を開けると、遠くから鳥の声が聞こえてきました。',
+    '川沿いの道には小さな花が咲いています。橋の上で足を止めると、水面に映る雲がゆっくりと形を変えていきました。',
+    '広場の角にある本屋で、古い町の地図を見つけました。今は公園になっている場所に、かつては駅があったようです。',
+    '夕暮れの商店街に一つずつ明かりがともります。焼きたてのパンの香りに誘われて、少しだけ寄り道をしました。'
+  ],
+  en: [
+    'Lorem ipsum dolor sit amet, consectetur adipiscing elit.',
+    'Sed do eiusmod tempor incididunt ut labore et dolore magna aliqua.',
+    'Ut enim ad minim veniam, quis nostrud exercitation ullamco laboris nisi ut aliquip ex ea commodo consequat.',
+    'Duis aute irure dolor in reprehenderit in voluptate velit esse cillum dolore eu fugiat nulla pariatur.',
+    'Excepteur sint occaecat cupidatat non proident, sunt in culpa qui officia deserunt mollit anim id est laborum.'
+  ]
+};
+
+function validate(count, size) {
+  if (!Number.isInteger(count) || count < 1 || count > 100) return '段落数は1〜100の整数で入力してください。';
+  if (!Number.isInteger(size) || size < 1 || size > 100000) return '合計文字数は1〜100,000の整数で入力してください。';
+  return size < count ? '合計文字数を段落数以上にしてください。' : '';
+}
+
+function generate(language, count, size) {
+  const lines = samples[language];
+  const gap = language === 'en' ? ' ' : '';
+  return Array.from({length: count}, (_, i) => {
+    const start = i % lines.length;
+    const block = lines.slice(start).concat(lines.slice(0, start)).join(gap) + gap;
+    const length = Math.floor(size / count) + (i < size % count ? 1 : 0);
+    return block.repeat(Math.ceil(length / block.length)).slice(0, length);
+  }).join('\n\n');
+}
+
+const byId = id => document.getElementById(id);
+const language = byId('language'), count = byId('count'), size = byId('size');
+const result = byId('result'), run = byId('run'), copy = byId('copy'), save = byId('save');
+
+function message(text, error = false) {
+  byId('status').classList.toggle('error', error);
+  byId('status').textContent = text;
+}
+
+function resetResult() {
+  const error = validate(count.valueAsNumber, size.valueAsNumber);
+  run.disabled = Boolean(error);
+  copy.disabled = save.disabled = true;
+  result.value = byId('summary').textContent = '';
+  message(error, Boolean(error));
+}
+
+for (const field of [language, count, size]) field.addEventListener('input', resetResult);
+resetResult();
+
+run.onclick = () => {
+  resetResult();
+  if (run.disabled) return;
+  try {
+    result.value = generate(language.value, count.valueAsNumber, size.valueAsNumber);
+    byId('summary').textContent = count.valueAsNumber + '段落・' + size.valueAsNumber + '文字';
+    copy.disabled = save.disabled = false;
+    message('生成しました。');
+  } catch {
+    message('生成できませんでした。文字数を減らしてお試しください。', true);
+  }
+};
+
+copy.onclick = async () => {
+  try {
+    await navigator.clipboard.writeText(result.value);
+    message('コピーしました。');
+  } catch {
+    result.focus();
+    result.select();
+    message('自動コピーできませんでした。選択した文章を手動でコピーしてください。', true);
+  }
+};
+
+save.onclick = () => {
+  try {
+    const link = document.createElement('a');
+    link.download = 'lorem-ipsum.txt';
+    const url = URL.createObjectURL(new Blob([result.value], {type: 'text/plain;charset=utf-8'}));
+    setTimeout(() => URL.revokeObjectURL(url), 30000);
+    link.href = url;
+    link.click();
+    message('ダウンロードを開始しました。');
+  } catch {
+    message('ダウンロードできませんでした。コピーをお試しください。', true);
+  }
+};
+</script>
+</body>
+</html>

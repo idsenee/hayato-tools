@@ -209,6 +209,45 @@
       "free": true,
       "paidEdition": "planned",
       "updated": "2026-12-22"
+    },
+    {
+      "slug": "pdf-split-rotate",
+      "name": "PDF分割・回転",
+      "category": "PDF",
+      "description": "PDFのページ分割と回転をブラウザ内だけで実行。ファイルは外部送信されない。",
+      "path": "tools/pdf-split-rotate/",
+      "input": ["text/plain"],
+      "output": ["text/plain"],
+      "localOnly": true,
+      "free": true,
+      "paidEdition": "planned",
+      "updated": "2026-12-22"
+    },
+    {
+      "slug": "invoice-calculator",
+      "name": "請求金額・消費税計算",
+      "category": "ビジネス計算",
+      "description": "請求金額と消費税・源泉徴収の計算をブラウザ内だけで実行。入力データは外部送信されない。",
+      "path": "tools/invoice-calculator/",
+      "input": ["text/plain"],
+      "output": ["text/plain"],
+      "localOnly": true,
+      "free": true,
+      "paidEdition": "planned",
+      "updated": "2026-12-22"
+    },
+    {
+      "slug": "sns-character-counter",
+      "name": "SNS文字数・改行整形",
+      "category": "執筆",
+      "description": "SNS投稿の文字数確認と改行整形をブラウザ内だけで実行。入力データは外部送信されない。",
+      "path": "tools/sns-character-counter/",
+      "input": ["text/plain"],
+      "output": ["text/plain"],
+      "localOnly": true,
+      "free": true,
+      "paidEdition": "planned",
+      "updated": "2026-12-22"
     }
   ]
 }

@@ -1,0 +1,191 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>請求金額・消費税計算ツール｜ブラウザ完結・外部送信なし</title>
+<meta name="description" content="請求金額と消費税・源泉徴収の計算をブラウザ内だけで実行。入力データは外部送信されない。">
+<meta property="og:title" content="請求金額・消費税計算ツール｜ブラウザ完結・外部送信なし">
+<meta property="og:type" content="website">
+<meta property="og:description" content="請求金額と消費税・源泉徴収の計算をブラウザ内だけで実行。入力データは外部送信されない。">
+<!-- TODO: 公開URLに置換 -->
+<meta property="og:url" content="https://idsenee.github.io/hayato-tools/tools/invoice-calculator/">
+<link rel="stylesheet" href="../../assets/common.css">
+<script type="application/ld+json">
+{"@context":"https://schema.org","@type":"WebApplication","name":"請求金額・消費税計算ツール","applicationCategory":"UtilitiesApplication","operatingSystem":"Any","offers":{"@type":"Offer","price":0,"priceCurrency":"JPY"}}
+</script>
+<style>
+.settings,.actions {display:flex; flex-wrap:wrap; gap:12px; align-items:center}
+.row {display:grid; grid-template-columns:2fr 1fr 1.5fr 1fr auto; gap:8px; align-items:end; border-top:1px solid var(--line); margin:16px 0; padding-top:12px}
+label {min-width:0; font-size:.9rem}
+select,input:not([type=checkbox]) {font:inherit; font-size:1rem; background:var(--paper); color:inherit; border:1px solid var(--line); border-radius:8px; padding:9px; min-height:46px}
+.row input,.row select {display:block; width:100%}
+#summary {background:var(--wash); padding:14px; border-radius:12px; font-variant-numeric:tabular-nums}
+#summary div {display:flex; justify-content:space-between; gap:8px}
+#summary div:last-child {border-top:1px solid var(--line); margin-top:8px; padding-top:8px; color:var(--accent); font-size:1.25rem}
+#message {color:var(--error)}
+@media(max-width:650px){
+.row {grid-template-columns:1fr 1fr}
+.row label:first-child {grid-column:1/-1}
+.actions button {width:100%}
+}
+</style>
+</head>
+<body>
+<header><a href="../../">1日1ツール工房</a></header>
+<main>
+<h1>請求金額・消費税計算</h1>
+<p>入力データは外部送信されません。処理はすべてあなたのブラウザ内で行われます。</p>
+<section class="card">
+<div class="settings">
+<label>単価 <select id="mode"><option value="out">税抜</option><option value="in">税込</option></select></label>
+<label>消費税の端数 <select id="round"><option value="floor">切捨て</option><option value="nearest">四捨五入</option><option value="ceil">切上げ</option></select></label>
+<label><input type="checkbox" id="retain"> 源泉徴収 10.21%</label>
+</div>
+<div id="rows"></div>
+<template id="item">
+<div class="row">
+<label>品名（任意）<input maxlength="200" placeholder="例：制作費"></label>
+<label>数量<input inputmode="numeric" value="1"></label>
+<label>単価（円）<input inputmode="numeric" placeholder="未入力"></label>
+<label>税率<select><option value="10">10%</option><option value="8">8%</option><option value="0">0%</option></select></label>
+<button>削除</button>
+</div>
+</template>
+<button id="add">＋ 明細を追加</button>
+<p id="message" role="alert"></p>
+<dl id="summary" aria-live="polite">
+<div><dt>税抜小計</dt><dd>—</dd></div>
+<div><dt>消費税</dt><dd>—</dd></div>
+<div><dt>税込金額</dt><dd>—</dd></div>
+<div><dt>源泉徴収額（控除）</dt><dd>—</dd></div>
+<div><dt>請求合計</dt><dd>—</dd></div>
+</dl>
+<div class="actions">
+<button class="primary" id="copy" disabled>合計金額をコピー</button>
+<button id="csv" disabled>明細CSVダウンロード</button>
+</div>
+<p id="status" role="status"></p>
+</section>
+<p>このツールは計算補助です。税務判断を確定するものではありません。</p>
+<h2>使い方</h2>
+<ol>
+<li>単価の税込・税抜と消費税の端数処理を選びます。</li>
+<li>数量・単価・税率を入力し、必要な分だけ明細を追加します。</li>
+<li>必要に応じて源泉徴収を有効にし、請求合計をコピーするかCSVを保存します。</li>
+</ol>
+<h2>よくある質問</h2>
+<dl>
+<dt>消費税はいつ丸めますか？</dt><dd>税率別に金額を合算し、税率ごとに一度だけ円単位に丸めます。税込入力では合算額 × 税率 ÷（100 ＋ 税率）で内税を求めます。税率は百分率の数値です。</dd>
+<dt>源泉徴収額の計算方法は？</dt><dd>税抜小計全体に一律10.21%を掛け、円未満を切り捨てて税込金額から差し引きます。対象の判定や段階税率には対応していません。</dd>
+<dt>コピーされる内容は？</dt><dd>請求合計の数字だけです。品名や税率を含む明細はCSVで保存できます。</dd>
+</dl>
+<aside><!-- TODO: 有料版で請求書PDFの出力に対応 -->
+<a href="#">有料版（準備中）</a> ・ 請求書PDFの出力を予定しています。</aside>
+</main>
+<script>
+'use strict';
+const byId = id => document.getElementById(id);
+const rows = byId('rows');
+const labels = ['税抜小計','消費税','税込金額','源泉徴収額','請求合計'];
+
+function calculate(items, inclusive, rounding, retain) {
+  const groups = new Map();
+  let sum = 0n;
+  for (const {qty, price, rate} of items) {
+    const amount = qty * price;
+    groups.set(rate, (groups.get(rate) || 0n) + amount);
+    sum += amount;
+  }
+  let tax = 0n;
+  for (const [rate, amount] of groups) {
+    const divisor = inclusive ? 100n + rate : 100n;
+    const offset = rounding === 'ceil' ? divisor - 1n : rounding === 'nearest' ? divisor / 2n : 0n;
+    tax += (amount * rate + offset) / divisor;
+  }
+  const net = inclusive ? sum - tax : sum;
+  const gross = net + tax;
+  const held = retain ? net * 1021n / 10000n : 0n;
+  return [net, tax, gross, held, gross - held];
+}
+
+function parseItem(row, index) {
+  const [name, qty, price, rate] = [...row.querySelectorAll('input,select')].map(el => el.value.trim());
+  if (!/^\d{1,12}$/.test(qty) || !BigInt(qty) || !/^\d{1,12}$/.test(price)) {
+    throw new Error(`${index + 1}行目の数量は1以上、単価は0以上の半角整数で入力してください（各12桁以内）。`);
+  }
+  return {name, qty:BigInt(qty), price:BigInt(price), rate:BigInt(rate)};
+}
+
+let result;
+function update() {
+  result = null;
+  byId('message').textContent = byId('status').textContent = '';
+  try {
+    const items = [...rows.children].map(parseItem);
+    if (items.length) {
+      const inclusive = byId('mode').value === 'in';
+      const totals = calculate(items, inclusive, byId('round').value, byId('retain').checked);
+      result = {items, inclusive, totals};
+    }
+  } catch (error) {
+    byId('message').textContent = error.message;
+  }
+  document.querySelectorAll('#summary dd').forEach((el,i) => {
+    el.textContent = result ? result.totals[i].toLocaleString('ja-JP') + '円' : '—';
+  });
+  byId('copy').disabled = byId('csv').disabled = !result;
+}
+
+function addRow() {
+  const row = byId('item').content.firstElementChild.cloneNode(true);
+  row.querySelector('button').onclick = () => {
+    row.remove();
+    update();
+  };
+  rows.append(row);
+  return row;
+}
+byId('add').onclick = () => {
+  addRow().querySelector('input').focus();
+  update();
+};
+document.querySelector('section').addEventListener('input', update);
+addRow();
+
+byId('copy').onclick = async () => {
+  const value = String(result.totals[4]);
+  try {
+    await navigator.clipboard.writeText(value);
+    byId('status').textContent = '合計金額をコピーしました。';
+  } catch {
+    byId('status').textContent = 'コピーできませんでした。手動でコピーしてください。' + value;
+  }
+};
+
+function makeCsv({items, inclusive, totals}) {
+  const mode = inclusive ? '税込' : '税抜';
+  const data = [['品名','数量','単価（'+mode+'）','税率','金額（'+mode+'）']];
+  for (const {name,qty,price,rate} of items) {
+    const safe = /^[=+@＝＋＠－\-]/.test(name) ? "'" + name : name;
+    data.push([safe,qty,price,rate+'%',qty*price]);
+  }
+  labels.forEach((label,i) => data.push([label,'','','',totals[i]]));
+  return '\uFEFF' + data.map(line => line.map(cell =>
+    '"' + String(cell).replaceAll('"','""') + '"').join(',')).join('\r\n');
+}
+byId('csv').onclick = () => {
+  try {
+    const link = document.createElement('a');
+    link.href = URL.createObjectURL(new Blob([makeCsv(result)], {type:'text/csv;charset=utf-8'}));
+    link.download = 'invoice.csv';
+    setTimeout(() => URL.revokeObjectURL(link.href), 30000);
+    link.click();
+  } catch {
+    byId('status').textContent = 'CSVを作成できませんでした。';
+  }
+};
+</script>
+</body>
+</html>

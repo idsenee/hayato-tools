@@ -1,0 +1,200 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>PDF分割・回転ツール｜ブラウザ完結・外部送信なし</title>
+<meta name="description" content="PDFのページ分割と回転をブラウザ内だけで実行。ファイルは外部送信されない。">
+<meta property="og:title" content="PDF分割・回転ツール｜ブラウザ完結・外部送信なし">
+<meta property="og:type" content="website">
+<meta property="og:description" content="PDFのページ分割と回転をブラウザ内だけで実行。ファイルは外部送信されない。">
+<!-- TODO: 公開URLに置換 -->
+<meta property="og:url" content="https://idsenee.github.io/hayato-tools/tools/pdf-split-rotate/">
+<link rel="stylesheet" href="../../assets/common.css">
+<script type="application/ld+json">
+{"@context":"https://schema.org","@type":"WebApplication","name":"PDF分割・回転ツール","applicationCategory":"UtilitiesApplication","operatingSystem":"Any","offers":{"@type":"Offer","price":0,"priceCurrency":"JPY"}}
+</script>
+<style>
+label {display:block; margin:14px 0 5px; font-weight:bold}
+input,select,button {width:100%; min-width:0; font:inherit}
+input,select {padding:10px; border:1px solid var(--line); border-radius:9px; background:var(--paper); color:inherit}
+#file {background:var(--wash)}
+#run {margin:18px 0 8px}
+#count {color:var(--accent)}
+#error {color:var(--error)}
+#links {display:flex; flex-wrap:wrap; gap:8px}
+#links a {background:var(--wash); padding:10px; border-radius:8px}
+</style>
+</head>
+<body>
+<header><a href="../../">1日1ツール工房</a></header>
+<main>
+<h1>PDF分割・回転ツール</h1>
+<p>入力データは外部送信されません。処理はすべてあなたのブラウザ内で行われます。</p>
+<section class="card" aria-label="PDFの編集">
+  <h2><label for="file">PDFを選択</label></h2>
+  <input type="file" id="file" accept=".pdf,application/pdf" disabled>
+  <strong id="count" aria-live="polite"></strong>
+  <label for="mode">操作</label>
+  <select id="mode">
+    <option value="extract">指定ページを1つのPDFに抽出</option>
+    <option value="each">全ページを1ページずつ分割</option>
+    <option value="all">全ページを回転</option>
+    <option value="some">指定ページだけ回転</option>
+  </select>
+  <div id="scope">
+    <label for="range">ページ範囲</label>
+    <input id="range" placeholder="例 1-3,5" aria-describedby="hint">
+    <small id="hint">半角カンマで区切ります。重複は最初の指定だけを使います。</small>
+  </div>
+  <div id="rotation" hidden>
+    <label for="angle">時計回りの回転角度</label>
+    <select id="angle"><option>90°</option><option>180°</option><option>270°</option></select>
+    <small>指定外のページも元の向きで残ります。</small>
+  </div>
+  <button class="primary" id="run" disabled>PDFを作成</button>
+  <div id="error" role="alert"></div>
+  <div id="status" role="status"></div>
+  <div id="links"></div>
+</section>
+<h2>使い方</h2>
+<ol>
+  <li>PDFを選び、ページ数を確認します。</li>
+  <li>操作を選び、必要に応じてページ範囲や角度を指定します。</li>
+  <li>「PDFを作成」を押し、表示されたリンクからダウンロードします。</li>
+</ol>
+<h2>よくある質問</h2>
+<dl>
+  <dt>「1-3,5」で抽出するとどうなりますか？</dt>
+  <dd>1、2、3、5ページ目を順にまとめた4ページのPDFができます。</dd>
+  <dt>パスワード付きPDFは使えますか？</dt>
+  <dd>使えません。保護されていないPDFを選んでください。</dd>
+  <dt>個別分割したPDFはどう保存しますか？</dt>
+  <dd>ページごとのリンクから保存してください。ページ数が多いと端末のメモリが不足する場合があります。</dd>
+</dl>
+<aside><!-- TODO: 有料版の公開時にリンクを更新 -->
+<a href="#">有料版（準備中）</a> 分割したPDFをZIPで一括保存</aside>
+</main>
+<script src="../../assets/vendor/pdf-lib.min.js"></script>
+<script>
+'use strict';
+const get = id => document.getElementById(id);
+const file = get('file'), mode = get('mode'), range = get('range'), angle = get('angle');
+const run = get('run'), links = get('links'), error = get('error'), message = get('status');
+let source = null;
+let busy = false;
+
+function parseRange(value, count) {
+  const pages = new Set();
+  for (const part of value.split(',')) {
+    const match = part.trim().match(/^(\d+)(?:\s*-\s*(\d+))?$/);
+    if (!match) return null;
+    const first = Number(match[1]), last = Number(match[2] ?? match[1]);
+    if (first < 1 || first > last || last > count) return null;
+    for (let i = first; i <= last; i++) pages.add(i - 1);
+  }
+  return [...pages];
+}
+
+async function makePDF(doc, indices, rotation = 0) {
+  const output = await PDFLib.PDFDocument.create();
+  const order = rotation ? doc.getPageIndices() : indices;
+  const selected = new Set(indices);
+  const pages = await output.copyPages(doc, order);
+  pages.forEach((page, i) => {
+    if (rotation && selected.has(i)) {
+      page.setRotation(PDFLib.degrees((page.getRotation().angle + rotation) % 360));
+    }
+    output.addPage(page);
+  });
+  return output.save();
+}
+
+function clearResults() {
+  for (const link of links.children) URL.revokeObjectURL(link.href);
+  links.replaceChildren();
+  message.textContent = '';
+}
+
+function update() {
+  const scoped = ['extract','some'].includes(mode.value);
+  get('scope').hidden = !scoped;
+  get('rotation').hidden = !['all','some'].includes(mode.value);
+  for (const control of [file, mode, range, angle]) control.disabled = busy;
+  const indices = source && (scoped ? parseRange(range.value, source.getPageCount()) : source.getPageIndices());
+  run.disabled = busy || !indices;
+  if (source) error.textContent = !indices && range.value.trim()
+    ? 'ページ範囲を確認してください。1から最終ページまでの番号を指定できます。' : '';
+  return indices;
+}
+
+for (const control of [mode, range, angle]) {
+  control.oninput = () => { clearResults(); update(); };
+}
+
+file.onchange = async () => {
+  clearResults();
+  source = null;
+  error.textContent = get('count').textContent = '';
+  const selected = file.files[0];
+  if (!selected) return update();
+  busy = true;
+  update();
+  message.textContent = '読み込み中…';
+  try {
+    const doc = await PDFLib.PDFDocument.load(await selected.arrayBuffer());
+    if (!doc.getPageCount()) throw new Error();
+    get('count').textContent = '全' + doc.getPageCount() + 'ページ';
+    source = doc;
+  } catch (e) {
+    error.textContent = /encrypted/i.test(e.message)
+      ? 'パスワード付き・暗号化されたPDFは使用できません。'
+      : '読み込めませんでした。破損していないPDFを選んでください。';
+  } finally {
+    message.textContent = '';
+    busy = false;
+    update();
+  }
+};
+
+function addDownload(bytes, name) {
+  const link = document.createElement('a');
+  link.href = URL.createObjectURL(new Blob([bytes], {type:'application/pdf'}));
+  link.download = name;
+  link.textContent = name;
+  links.append(link);
+}
+
+run.onclick = async () => {
+  const indices = update();
+  if (run.disabled) return;
+  clearResults();
+  busy = true;
+  update();
+  message.textContent = '作成中…';
+  try {
+    if (mode.value === 'each') {
+      for (const i of indices) {
+        message.textContent = '作成中… ' + (i + 1) + ' / ' + indices.length;
+        addDownload(await makePDF(source, [i]), 'page-' + (i + 1) + '.pdf');
+      }
+    } else {
+      const rotation = mode.value === 'extract' ? 0 : parseInt(angle.value, 10);
+      addDownload(await makePDF(source, indices, rotation), rotation ? 'rotated.pdf' : 'extracted.pdf');
+    }
+    message.textContent = 'ダウンロード（' + links.children.length + '件）';
+  } catch {
+    clearResults();
+    message.textContent = '作成できませんでした。ファイルやページ数を確認してください。';
+  } finally {
+    busy = false;
+    update();
+  }
+};
+
+if (window.PDFLib) update();
+else error.textContent = 'PDF処理ライブラリを読み込めませんでした。再読み込みしてください。';
+</script>
+</body>
+</html>

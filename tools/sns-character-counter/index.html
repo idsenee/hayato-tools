@@ -1,0 +1,160 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>SNS文字数・改行整形ツール｜ブラウザ完結・外部送信なし</title>
+<meta name="description" content="SNS投稿の文字数確認と改行整形をブラウザ内だけで実行。入力データは外部送信されない。">
+<meta property="og:title" content="SNS文字数・改行整形ツール｜ブラウザ完結・外部送信なし">
+<meta property="og:type" content="website">
+<meta property="og:description" content="SNS投稿の文字数確認と改行整形をブラウザ内だけで実行。入力データは外部送信されない。">
+<!-- TODO: 公開URLに置換 -->
+<meta property="og:url" content="https://idsenee.github.io/hayato-tools/tools/sns-character-counter/">
+<link rel="stylesheet" href="../../assets/common.css">
+<script type="application/ld+json">
+{"@context":"https://schema.org","@type":"WebApplication","name":"SNS文字数・改行整形ツール","applicationCategory":"UtilitiesApplication","operatingSystem":"Any","offers":{"@type":"Offer","price":0,"priceCurrency":"JPY"}}
+</script>
+<style>
+textarea {display:block;width:100%;resize:vertical;font:inherit;color:inherit;background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:12px;margin:12px 0}
+input {max-width:100%}
+.row {display:flex;align-items:center;gap:8px;flex-wrap:wrap;justify-content:space-between}
+#counts {display:grid;grid-template-columns:repeat(auto-fit,minmax(128px,1fr));gap:8px;margin:16px 0}
+#counts div {background:var(--wash);border-radius:10px;padding:10px;font-size:.88rem}
+strong {display:block;color:var(--accent);font-size:1.2rem}
+.over {color:var(--error)}
+#status {min-height:1.8em}
+</style>
+</head>
+<body>
+<header><a href="../../">1日1ツール工房</a></header>
+<main>
+<h1>SNS文字数・改行整形</h1>
+<p>入力データは外部送信されません。処理はすべてあなたのブラウザ内で行われます。</p>
+<section class="card" aria-label="投稿の編集">
+<div class="row"><b><label for="post">投稿文</label></b><output id="total" for="post"></output></div>
+<textarea id="post" rows="6" spellcheck="false" placeholder="ここに投稿文を入力、または貼り付け"></textarea>
+<div class="row">
+<button id="format" disabled>改行を整形</button>
+<button class="primary" id="copy" disabled>本文をコピー</button>
+</div>
+<div id="counts"></div>
+<p id="tags"></p>
+<hr>
+<label for="file">本文をファイルで置換（UTF-8・1 MB以内）</label>
+<input type="file" id="file" accept=".txt,text/plain">
+<p id="status" role="status"></p>
+</section>
+<small>上限と残り文字数は目安です。Xは通常投稿、Instagramはキャプション、Threadsは通常投稿、noteは自己紹介欄が対象です。</small>
+<h2>使い方</h2>
+<ol>
+<li>投稿文を入力するか、テキストファイルを読み込みます。</li>
+<li>各サービスの残り文字数とハッシュタグを確認します。必要に応じて「改行を整形」を押します。</li>
+<li>本文をコピーし、投稿先に貼り付けて最終確認します。</li>
+</ol>
+<h2>よくある質問（FAQ）</h2>
+<dl>
+<dt>URLや絵文字は何文字ですか？</dt>
+<dd>Xは半角英数字を1、日本語や絵文字を原則2、http:// または https:// から空白までのURLを23として概算します。他はURLもそのまま数え、改行と絵文字は各1文字です。複合絵文字は対応ブラウザで1まとまりとして扱います。投稿先の判定とは差が出る場合があります。</dd>
+<dt>改行を整形すると何が変わりますか？</dt>
+<dd>各行の前後の空白を取り、連続した空行を1行にまとめます。本文の先頭と末尾の空行も削除します。</dd>
+<dt>同じタグは何回数えますか？</dt>
+<dd>出現するたびに数えます。URLを除き、# または ＃ に続く文字・数字・下線を抽出します。</dd>
+</dl>
+<aside><!-- TODO: 有料版で投稿テンプレートの保存・再利用に対応 -->
+<a href="#">有料版（準備中）</a> 投稿テンプレートを保存して再利用</aside>
+</main>
+<script>
+'use strict';
+const byId = id => document.getElementById(id);
+const post = byId('post');
+const file = byId('file');
+const statusLine = byId('status');
+const segmenter = Intl.Segmenter && new Intl.Segmenter('ja', {granularity:'grapheme'});
+const urls = /https?:\/\/\S+/gi;
+
+function formatText(text) {
+  return text.split(/\r\n?|\n/).map(line => line.trim()).join('\n').trim().replace(/\n{3,}/g, '\n\n');
+}
+
+function measure(text) {
+  let total = 0, x = 0;
+  const plain = text.replace(urls, url => {
+    x += 23;
+    return ' ';
+  });
+  const tags = plain.match(/[#＃][\p{L}\p{M}\p{N}_]+/gu) || [];
+  for (const [index, part] of text.split(/(https?:\/\/\S+)/i).entries()) {
+    const url = index % 2 === 1;
+    for (const item of segmenter ? segmenter.segment(part) : part) {
+      total++;
+      if (url) continue;
+      const char = item.segment ?? item;
+      x += /^[\u0000-\u10ff\u2000-\u200d\u2010-\u201f\u2032-\u2037]$/u.test(char) ? 1 : 2;
+    }
+  }
+  return {total, x, tags};
+}
+
+function refresh() {
+  statusLine.textContent = '';
+  byId('copy').disabled = byId('format').disabled = !post.value.trim();
+  const {total, x, tags} = measure(post.value);
+  byId('total').textContent = total + ' 文字';
+  byId('tags').textContent = 'ハッシュタグ ' + tags.length + '個　' + tags.join(' ');
+  const counts = byId('counts');
+  counts.replaceChildren();
+  for (const [name, limit, used] of [['X',280,x],['Instagram',2200,total],['Threads',500,total],['note（自己紹介）',140,total]]) {
+    const card = document.createElement('div');
+    const left = document.createElement('strong');
+    left.textContent = used > limit ? (used-limit)+'字超過' : '残り '+(limit-used)+'字';
+    if (used > limit) left.className = 'over';
+    card.append(name, left, used+' / '+limit);
+    counts.append(card);
+  }
+}
+post.oninput = refresh;
+byId('format').onclick = () => {
+  post.value = formatText(post.value);
+  refresh();
+  statusLine.textContent = '改行を整形しました。';
+};
+byId('copy').onclick = async () => {
+  try {
+    await navigator.clipboard.writeText(post.value);
+    statusLine.textContent = 'コピーしました。';
+  } catch {
+    post.select();
+    statusLine.textContent = 'コピーできませんでした。選択した本文を手動でコピーしてください。';
+  }
+};
+file.onchange = async () => {
+  const source = file.files[0];
+  if (!source) return;
+  file.value = '';
+  if (source.size > 1000000 || !(/\.txt$/i.test(source.name) || source.type === 'text/plain')) {
+    statusLine.textContent = '1 MB以内のテキストファイルを選択してください。';
+    return;
+  }
+  const before = post.value;
+  file.disabled = true;
+  try {
+    const text = new TextDecoder('utf-8',{fatal:true}).decode(await source.arrayBuffer());
+    if (!text.trim() || text.includes('\0')) throw new Error();
+    if (before !== post.value) {
+      statusLine.textContent = '本文が変更されたため読み込みを中止しました。';
+      return;
+    }
+    post.value = text;
+    refresh();
+    statusLine.textContent = '読み込みました。';
+  } catch {
+    statusLine.textContent = '読み込めません。空でないUTF-8のテキストを選んでください。';
+  } finally {
+    file.disabled = false;
+  }
+};
+refresh();
+</script>
+</body>
+</html>

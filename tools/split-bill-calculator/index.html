@@ -1,0 +1,181 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>割り勘計算ツール｜ブラウザ完結・外部送信なし</title>
+<meta name="description" content="割り勘の計算をブラウザ内だけで実行。入力データは外部送信されない。">
+<meta property="og:title" content="割り勘計算ツール｜ブラウザ完結・外部送信なし">
+<meta property="og:type" content="website">
+<meta property="og:description" content="割り勘の計算をブラウザ内だけで実行。入力データは外部送信されない。">
+<meta property="og:url" content="https://idsenee.github.io/hayato-tools/tools/split-bill-calculator/">
+<link rel="stylesheet" href="../../assets/common.css">
+<script type="application/ld+json">
+{"@context":"https://schema.org","@type":"WebApplication","name":"割り勘計算ツール","applicationCategory":"UtilitiesApplication","operatingSystem":"Any","offers":{"@type":"Offer","price":0,"priceCurrency":"JPY"}}
+</script>
+<style>
+.fields,.group {display:grid;gap:12px;margin:14px 0;grid-template-columns:2fr 1fr 1fr}
+.group {grid-template-columns:2fr 1fr 1fr auto auto;align-items:end;border-top:1px solid var(--line);padding-top:12px}
+label {min-width:0}
+input:not([type=radio]),select {display:block;width:100%;min-width:0;background:var(--bg);color:inherit;border:1px solid var(--line);border-radius:8px;padding:8px;font:inherit;height:46px}
+.host {padding:8px 0}
+.actions {display:flex;align-items:center;flex-wrap:wrap;gap:12px;margin-top:16px}
+#error {color:var(--error)}
+#result {white-space:pre-wrap;background:var(--wash);border-radius:10px;padding:14px;margin:12px 0;font-variant-numeric:tabular-nums}
+#result::first-line {font-size:1.2rem;font-weight:bold;color:var(--accent)}
+[hidden] {display:none}
+@media(max-width:650px){
+ .fields,.group {grid-template-columns:repeat(2,minmax(0,1fr))}
+ label:first-child {grid-column:1/-1}
+}
+</style>
+</head>
+<body>
+<header><a href="../../">1日1ツール工房</a></header>
+<main>
+<h1>割り勘計算</h1>
+<p>入力データは外部送信されません。処理はすべてあなたのブラウザ内で行われます。</p>
+<form class="card" id="bill" novalidate autocomplete="off">
+<h2>会計と端数処理</h2>
+<div class="fields">
+<label>合計金額（円）<input id="total" inputmode="numeric" placeholder="例 12500" required></label>
+<label>集金単位<select id="unit"><option value="1">1円</option><option value="10">10円</option><option value="100" selected>100円</option><option value="500">500円</option><option value="1000">1,000円</option></select></label>
+<label>丸め方<select id="mode"><option value="floor">切り捨て</option><option value="round">四捨五入</option><option value="ceil">切り上げ</option></select></label>
+</div>
+<h2>参加者と負担比率</h2>
+<p>人数には幹事1人を含めてください。均等に割る場合は1グループのまま計算できます。</p>
+<div id="groups"></div>
+<template id="row">
+<div class="group">
+<label>グループ名<input class="name" maxlength="30" required></label>
+<label>人数（人）<input class="count" inputmode="numeric" placeholder="例 4" required></label>
+<label>1人の比率<input class="weight" inputmode="decimal" value="1" required></label>
+<label class="host"><input type="radio" name="host">幹事所属</label>
+<button type="button">削除</button>
+</div>
+</template>
+<button type="button" id="add">＋ グループを追加</button>
+<div class="actions"><button class="primary" id="calculate" disabled>計算する</button><small>端数は幹事が調整します。</small></div>
+<div id="error" role="alert"></div>
+</form>
+<section class="card" id="summary" hidden>
+<h2>支払い内訳</h2>
+<div id="result" aria-live="polite"></div>
+<button id="copy" disabled>結果をコピー</button> <small id="status" role="status"></small>
+</section>
+<h2>使い方</h2>
+<ol>
+<li>合計金額を入力し、集金単位と丸め方を選びます。</li>
+<li>人数を入力します。傾斜配分する場合はグループを追加し、比率と幹事の所属を指定します。</li>
+<li>「計算する」を押し、幹事分と集金額を確認して結果をコピーします。</li>
+</ol>
+<h2>よくある質問</h2>
+<dl>
+<dt>比率はどう設定しますか？</dt>
+<dd>例えば先輩を1.5、後輩を1にすると、丸める前の先輩の負担額は後輩の1.5倍です。0.01〜100の範囲で小数第2位まで指定できます。</dd>
+<dt>幹事分はどう決まりますか？</dt>
+<dd>合計から幹事以外の集金額を引いた残りです。10,000円を3人で100円単位に切り捨てると、2人が各3,300円、幹事が3,400円です。</dd>
+<dt>幹事の負担が大きいときは？</dt>
+<dd>集金単位を小さくすると端数の影響を抑えられます。幹事だけ別グループにして比率を下げることもできます。</dd>
+</dl>
+</main>
+<aside><!-- TODO: 有料版で複数の会計をまとめた精算表のCSV出力を追加 -->
+<a href="#">有料版（準備中）</a>　複数の会計をまとめた精算表のCSV出力</aside>
+<script>
+'use strict';
+const byId = id => document.getElementById(id);
+const groups = byId('groups');
+let serial = 0;
+
+function splitBill(total, rows, unit, mode) {
+  const people = rows.reduce((sum, row) => sum + row.count, 0);
+  if (people < 2 || people > 10000) throw new Error('合計人数は2〜10,000人にしてください。');
+  const weight = rows.reduce((sum, row) => sum + row.count * row.weight, 0);
+  let organizer = total;
+  const payments = rows.map(row => {
+    const count = row.count - Number(row.host);
+    const amount = Math[mode](total * row.weight / (weight * unit)) * unit;
+    organizer -= amount * count;
+    return {name:row.name, count, amount};
+  });
+  if (organizer < 0) throw new Error('集金額が合計を超えます。切り捨てを選ぶか、集金単位を小さくしてください。');
+  return {people, organizer, payments};
+}
+
+function readBill() {
+  const raw = byId('total').value.trim();
+  if (!/^\d+$/.test(raw) || +raw < 1 || +raw > 999999999)
+    throw new Error('合計金額は1〜999,999,999円の整数を半角で入力してください。');
+  const rows = Array.from(groups.children, group => {
+    const name = group.querySelector('.name').value.trim();
+    const count = group.querySelector('.count').value.trim();
+    const weight = group.querySelector('.weight').value.trim();
+    if (!/^\d+$/.test(count) || +count < 1 || +count > 10000)
+      throw new Error('各グループの人数は1〜10,000の整数を半角で入力してください。');
+    if (!/^\d+(\.\d{1,2})?$/.test(weight) || +weight <= 0 || +weight > 100)
+      throw new Error('比率は0.01〜100の半角数字で、小数第2位まで入力してください。');
+    // 比率を整数化してから配分する。
+    return {name, count:+count, weight:Math.round(+weight * 100), host:group.querySelector('input[type=radio]').checked};
+  });
+  return {total:+raw, rows};
+}
+
+function resetResult() {
+  byId('summary').hidden = true;
+  byId('copy').disabled = true;
+  byId('status').textContent = '';
+  byId('error').textContent = '';
+  byId('calculate').disabled = [...byId('bill').querySelectorAll('[required]')].some(input => !input.value.trim());
+}
+
+function addGroup() {
+  const group = byId('row').content.firstElementChild.cloneNode(true);
+  group.querySelector('.name').value = 'グループ' + ++serial;
+  group.querySelector('input[type=radio]').checked = !groups.childElementCount;
+  group.querySelector('button').onclick = () => {
+    group.remove();
+    if (!groups.querySelector(':checked')) groups.querySelector('input[type=radio]').checked = true;
+    groups.querySelector('button').disabled = groups.childElementCount === 1;
+    resetResult();
+  };
+  groups.append(group);
+  groups.querySelector('button').disabled = groups.childElementCount === 1;
+  resetResult();
+}
+byId('add').onclick = addGroup;
+byId('bill').oninput = resetResult;
+byId('bill').onsubmit = event => {
+  event.preventDefault();
+  resetResult();
+  if (byId('calculate').disabled) return;
+  try {
+    const {total, rows} = readBill();
+    const {people, organizer, payments} = splitBill(total, rows, +byId('unit').value, byId('mode').value);
+    const yen = value => value.toLocaleString('ja-JP') + '円';
+    const lines = [
+      `幹事分　${yen(organizer)}（${rows.find(row => row.host).name}）`,
+      `合計　${yen(total)} ／ ${people}人`,
+      '',
+      ...payments.filter(p => p.count).map(p => `${p.name}（幹事除く）　${yen(p.amount)} × ${p.count}人 ＝ ${yen(p.amount * p.count)}`),
+      `集金額　${yen(total - organizer)}`
+    ];
+    byId('result').textContent = lines.join('\n');
+    byId('summary').hidden = false;
+    byId('copy').disabled = false;
+  } catch (error) {
+    byId('error').textContent = error.message;
+  }
+};
+byId('copy').onclick = async () => {
+  try {
+    await navigator.clipboard.writeText(byId('result').textContent);
+    byId('status').textContent = 'コピーしました。';
+  } catch {
+    byId('status').textContent = 'コピーできませんでした。内訳を選択してコピーしてください。';
+  }
+};
+addGroup();
+</script>
+</body>
+</html>

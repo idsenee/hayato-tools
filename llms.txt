@@ -45,6 +45,10 @@
 - [画像比較・差分表示](tools/diff-image-compare/): 2枚の画像比較をブラウザ内だけで実行。画像は外部送信されない。
 - [勤務時間・残業計算](tools/work-hours-calculator/): 勤務時間と残業代の計算をブラウザ内だけで実行。入力データは外部送信されない。
 - [HTMLエンティティ変換](tools/html-entity-converter/): HTMLエンティティ変換をブラウザ内だけで実行。入力データは外部送信されない。
+- [JSON⇔CSV詳細変換](tools/json-to-csv/): JSONとCSVの相互変換をブラウザ内だけで実行。入力データは外部送信されない。
+- [画像切り抜き・回転・反転](tools/image-crop-rotate/): 画像の切り抜きと回転をブラウザ内だけで実行。画像は外部送信されない。
+- [割り勘計算](tools/split-bill-calculator/): 割り勘の計算をブラウザ内だけで実行。入力データは外部送信されない。
+- [cron式ビルダー・次回実行確認](tools/cron-expression-builder/): cron式の作成と確認をブラウザ内だけで実行。入力データは外部送信されない。
 
 ## Machine-readable index
 - [tools.json](tools.json)

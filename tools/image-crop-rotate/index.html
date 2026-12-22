@@ -1,0 +1,266 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<title>画像切り抜き・回転・反転｜ブラウザ完結・外部送信なし</title>
+<meta name="description" content="画像の切り抜きと回転をブラウザ内だけで実行。画像は外部送信されない。">
+<meta property="og:title" content="画像切り抜き・回転・反転｜ブラウザ完結・外部送信なし">
+<meta property="og:type" content="website">
+<meta property="og:description" content="画像の切り抜きと回転をブラウザ内だけで実行。画像は外部送信されない。">
+<meta property="og:url" content="https://idsenee.github.io/hayato-tools/tools/image-crop-rotate/">
+<link rel="stylesheet" href="../../assets/common.css">
+<script type="application/ld+json">
+{"@context":"https://schema.org","@type":"WebApplication","name":"画像切り抜き・回転・反転","applicationCategory":"UtilitiesApplication","operatingSystem":"Any","offers":{"@type":"Offer","price":0,"priceCurrency":"JPY"}}
+</script>
+<style>
+fieldset {min-width:0;border:0;padding:0;margin:0}
+.row {display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:14px 0}
+select {font:inherit;padding:8px;border:1px solid var(--line);border-radius:8px}
+#stage {position:relative;width:fit-content;max-width:100%;overflow:hidden;margin:12px auto;background:var(--bg)}
+canvas {display:block;max-width:100%;max-height:55vh;cursor:crosshair;touch-action:none}
+#box {position:absolute;pointer-events:none;outline:1px solid black;outline-offset:-3px;border:2px solid white;box-shadow:0 0 0 100vmax #08102499}
+output {font-variant-numeric:tabular-nums;color:var(--accent);font-weight:bold}
+#error {color:var(--error)}
+#save {flex:auto}
+@media(max-width:480px){.actions button {flex:1 0 45%;padding:8px 4px}}
+</style>
+</head>
+<body>
+<header><a href="../../">1日1ツール工房</a></header>
+<main>
+<h1>画像切り抜き・回転・反転</h1>
+<p>写真の向きを整えて、必要な部分だけを保存できます。</p>
+<div class="card">
+<div class="drop" id="drop">
+<input hidden type="file" id="file" accept="image/png,image/jpeg,image/webp">
+<button class="primary" id="choose">画像を選択</button>
+<small>またはここにドラッグ＆ドロップ<br>PNG・JPEG・WebP（20 MBまで）</small>
+</div>
+<p role="alert" id="error"></p>
+<fieldset disabled id="edit" aria-label="画像編集">
+<div class="row actions">
+<button id="rotate">右に90°回転</button>
+<button id="horizontal">左右反転</button>
+<button id="vertical">上下反転</button>
+<button id="reset">元に戻す</button>
+</div>
+<div class="row">
+<label>縦横比（幅：高さ）
+<select id="ratio">
+<option value="0">自由</option>
+<option>1:1</option><option>4:3</option><option>3:4</option>
+<option>16:9</option><option>9:16</option>
+</select></label>
+<output id="size">画像未選択</output>
+</div>
+<small>画像上をドラッグして範囲を指定します。引き直すと範囲が変わります。</small>
+<div hidden id="stage"><canvas id="preview" aria-label="切り抜き範囲の指定"></canvas><div id="box"></div></div>
+<div class="row">
+<label>保存形式 <select id="format">
+<option value="png">PNG</option><option value="jpeg">JPEG</option><option value="webp">WebP</option>
+</select></label>
+<button class="primary" id="save">ダウンロード</button>
+</div>
+</fieldset>
+</div>
+<p>入力データは外部送信されません。処理はすべてあなたのブラウザ内で行われます。</p>
+<h2>使い方</h2>
+<ol>
+<li>画像を選択するか、枠内にドロップします。</li>
+<li>向きを整え、縦横比を選んで、残したい範囲をドラッグします。</li>
+<li>出力サイズと保存形式を確認し、ダウンロードします。</li>
+</ol>
+<h2>よくある質問</h2>
+<dl>
+<dt>元の画像は変わりますか？</dt>
+<dd>編集結果は別ファイルで保存します。「元に戻す」で読み込み時の向きと範囲に戻せます。</dd>
+<dt>透明な背景を残せますか？</dt>
+<dd>PNGまたはWebPを選んでください。JPEGでは透明部分が白になります。</dd>
+<dt>大きい画像も使えますか？</dt>
+<dd>20 MB以下、長辺8,192ピクセル以内、合計1,600万画素以内の画像に対応します。</dd>
+</dl>
+<!-- TODO: 有料版で複数画像の一括切り抜きに対応する。 -->
+<aside><a href="#">有料版（準備中）</a> 複数画像の一括切り抜きを予定しています。</aside>
+</main>
+<script>
+'use strict';
+const byId = id => document.getElementById(id);
+const canvas = byId('preview'), edit = byId('edit'), ratio = byId('ratio');
+const error = byId('error'), file = byId('file'), drop = byId('drop');
+let source, crop, drag, matrix, revision = 0;
+
+function fit(w, h, preset) {
+  if (preset === '0') return {w,h};
+  const [a,b] = preset.split(':').map(Number);
+  const scale = Math.min(w/a, h/b);
+  return {w:Math.round(a*scale), h:Math.round(b*scale)};
+}
+
+function selection(start, end, preset) {
+  const dx = end.x-start.x, dy = end.y-start.y;
+  const {w,h} = fit(Math.abs(dx), Math.abs(dy), preset);
+  if (!w || !h) return null;
+  return {x:start.x-(dx<0 ? w : 0), y:start.y-(dy<0 ? h : 0), w,h};
+}
+
+function showCrop() {
+  const {x,y,w,h} = crop;
+  Object.assign(byId('box').style, {
+    left:100*x/canvas.width+'%', top:100*y/canvas.height+'%',
+    width:100*w/canvas.width+'%', height:100*h/canvas.height+'%'
+  });
+  byId('size').textContent = w+' × '+h+' px';
+}
+
+function centerCrop() {
+  drag = null;
+  const {width:W,height:H} = canvas;
+  const {w,h} = fit(W,H,ratio.value);
+  if (!w || !h) {
+    ratio.value = '0';
+    error.textContent = '画像が小さすぎるため、縦横比を自由に戻しました。';
+    return centerCrop();
+  }
+  crop = {x:Math.floor((W-w)/2), y:Math.floor((H-h)/2), w,h};
+  showCrop();
+}
+
+function render(width,height) {
+  canvas.width = width;
+  canvas.height = height;
+  const ctx = canvas.getContext('2d');
+  ctx.setTransform(matrix);
+  ctx.drawImage(source,0,0);
+}
+
+function reset() {
+  matrix = new DOMMatrix();
+  render(source.width,source.height);
+  ratio.value = '0';
+  centerCrop();
+}
+
+function transform(kind) {
+  drag = null;
+  const {width:W,height:H} = canvas;
+  const {x,y,w,h} = crop;
+  // 表示中の座標系で変換し、同じ画素が選択された状態を保つ。
+  if (kind === 'rotate') {
+    matrix = new DOMMatrix([0,1,-1,0,H,0]).multiply(matrix);
+    crop = {x:H-y-h,y:x,w:h,h:w};
+    ratio.value = ratio.value.split(':').reverse().join(':');
+    render(H,W);
+  } else {
+    const horizontal = kind === 'horizontal';
+    matrix = new DOMMatrix(horizontal ? [-1,0,0,1,W,0] : [1,0,0,-1,0,H]).multiply(matrix);
+    if (horizontal) crop.x = W-x-w;
+    else crop.y = H-y-h;
+    render(W,H);
+  }
+  showCrop();
+}
+
+async function loadImage(input) {
+  if (!input) return;
+  const id = ++revision;
+  drag = null;
+  edit.disabled = true;
+  byId('stage').hidden = true;
+  byId('size').textContent = '画像未選択';
+  source?.close();
+  source = null;
+  error.textContent = '';
+  if (!['image/png','image/jpeg','image/webp'].includes(input.type) || input.size > 20000000) {
+    error.textContent = '20 MB以下のPNG・JPEG・WebP画像を選択してください。';
+    return;
+  }
+  try {
+    const image = await createImageBitmap(input);
+    if (id !== revision) return image.close();
+    if (Math.max(image.width,image.height)>8192 || image.width*image.height>16000000) {
+      image.close();
+      error.textContent = '長辺8,192ピクセル以内、1,600万画素以内に縮小してください。';
+      return;
+    }
+    source = image;
+    reset();
+    byId('stage').hidden = false;
+    edit.disabled = false;
+  } catch {
+    if (id === revision) error.textContent = '画像を読み込めません。別の画像をお試しください。';
+  }
+}
+
+byId('choose').onclick = () => file.click();
+file.onchange = () => { loadImage(file.files[0]); file.value = ''; };
+drop.ondragover = e => { e.preventDefault(); drop.classList.add('active'); };
+drop.ondragleave = () => drop.classList.remove('active');
+drop.ondrop = e => {
+  e.preventDefault();
+  drop.classList.remove('active');
+  loadImage(e.dataTransfer.files[0]);
+};
+for (const kind of ['rotate','horizontal','vertical']) byId(kind).onclick = () => transform(kind);
+byId('reset').onclick = reset;
+ratio.onchange = centerCrop;
+
+function point(e) {
+  const r = canvas.getBoundingClientRect();
+  const clamp = (v,max) => Math.max(0,Math.min(max,Math.round(v*max)));
+  return {x:clamp((e.clientX-r.left)/r.width,canvas.width),
+          y:clamp((e.clientY-r.top)/r.height,canvas.height)};
+}
+canvas.onpointerdown = e => {
+  if (edit.disabled || drag || e.button !== 0) return;
+  canvas.setPointerCapture(e.pointerId);
+  drag = {id:e.pointerId,start:point(e),previous:crop};
+};
+canvas.onpointermove = e => {
+  if (drag?.id !== e.pointerId) return;
+  crop = selection(drag.start,point(e),ratio.value) || drag.previous;
+  showCrop();
+};
+canvas.onpointerup = e => {
+  if (drag?.id !== e.pointerId) return;
+  canvas.onpointermove(e);
+  drag = null;
+};
+canvas.onlostpointercapture = () => { drag = null; };
+
+byId('save').onclick = () => {
+  const {x,y,w,h} = crop;
+  const ext = byId('format').value;
+  const type = 'image/'+ext;
+  const id = revision;
+  error.textContent = '';
+  try {
+    const out = document.createElement('canvas');
+    out.width = w;
+    out.height = h;
+    const ctx = out.getContext('2d');
+    if (ext === 'jpeg') {
+      ctx.fillStyle = 'white';
+      ctx.fillRect(0,0,w,h);
+    }
+    ctx.drawImage(canvas,x,y,w,h,0,0,w,h);
+    out.toBlob(blob => {
+      if (id !== revision) return;
+      if (!blob || blob.type !== type) {
+        error.textContent = '書き出せません。別の形式を選択してください。';
+        return;
+      }
+      const link = document.createElement('a');
+      link.href = URL.createObjectURL(blob);
+      link.download = 'crop-'+w+'x'+h+'.'+ext;
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(link.href),30000);
+    },type,0.92);
+  } catch {
+    error.textContent = '保存に失敗しました。範囲を小さくしてお試しください。';
+  }
+};
+</script>
+</body>
+</html>

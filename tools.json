@@ -560,6 +560,58 @@
       "free": true,
       "paidEdition": "planned",
       "updated": "2026-12-22"
+    },
+    {
+      "slug": "json-to-csv",
+      "name": "JSON⇔CSV詳細変換",
+      "category": "データ変換",
+      "description": "JSONとCSVの相互変換をブラウザ内だけで実行。入力データは外部送信されない。",
+      "path": "tools/json-to-csv/",
+      "input": ["text/plain"],
+      "output": ["text/plain"],
+      "localOnly": true,
+      "free": true,
+      "paidEdition": "planned",
+      "updated": "2026-12-22"
+    },
+    {
+      "slug": "image-crop-rotate",
+      "name": "画像切り抜き・回転・反転",
+      "category": "画像",
+      "description": "画像の切り抜きと回転をブラウザ内だけで実行。画像は外部送信されない。",
+      "path": "tools/image-crop-rotate/",
+      "input": ["text/plain"],
+      "output": ["text/plain"],
+      "localOnly": true,
+      "free": true,
+      "paidEdition": "planned",
+      "updated": "2026-12-22"
+    },
+    {
+      "slug": "split-bill-calculator",
+      "name": "割り勘計算",
+      "category": "ユーティリティ",
+      "description": "割り勘の計算をブラウザ内だけで実行。入力データは外部送信されない。",
+      "path": "tools/split-bill-calculator/",
+      "input": ["text/plain"],
+      "output": ["text/plain"],
+      "localOnly": true,
+      "free": true,
+      "paidEdition": "planned",
+      "updated": "2026-12-22"
+    },
+    {
+      "slug": "cron-expression-builder",
+      "name": "cron式ビルダー・次回実行確認",
+      "category": "開発",
+      "description": "cron式の作成と確認をブラウザ内だけで実行。入力データは外部送信されない。",
+      "path": "tools/cron-expression-builder/",
+      "input": ["text/plain"],
+      "output": ["text/plain"],
+      "localOnly": true,
+      "free": true,
+      "paidEdition": "planned",
+      "updated": "2026-12-22"
     }
   ]
 }

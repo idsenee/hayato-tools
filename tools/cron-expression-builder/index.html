@@ -1,0 +1,236 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>cron式ビルダー｜ブラウザ完結・外部送信なし</title>
+<meta name="description" content="cron式の作成と確認をブラウザ内だけで実行。入力データは外部送信されない。">
+<meta property="og:title" content="cron式ビルダー｜ブラウザ完結・外部送信なし">
+<meta property="og:type" content="website">
+<meta property="og:description" content="cron式の作成と確認をブラウザ内だけで実行。入力データは外部送信されない。">
+<meta property="og:url" content="https://idsenee.github.io/hayato-tools/tools/cron-expression-builder/">
+<link rel="stylesheet" href="../../assets/common.css">
+<script type="application/ld+json">
+{"@context":"https://schema.org","@type":"WebApplication","name":"cron式ビルダー","applicationCategory":"DeveloperApplication","operatingSystem":"Any","offers":{"@type":"Offer","price":0,"priceCurrency":"JPY"}}
+</script>
+<style>
+.row,#presets {display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:10px 0}
+#presets button {font-size:.9rem;padding:6px 11px;border-radius:20px}
+#presets [aria-pressed=true] {background:var(--wash);border-color:var(--accent)}
+#fields {display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px;margin:18px 0}
+select,input {background:var(--paper);color:inherit;border:1px solid var(--line);border-radius:9px;font:inherit;padding:9px;min-width:0;width:100%}
+input {flex:1 1 210px;font:600 1.25rem/1.6 monospace;background:var(--bg)}
+select {display:block;margin-top:4px}
+#summary {background:var(--wash);color:var(--accent);padding:12px;border-radius:10px;font-weight:600}
+#error {color:var(--error)}
+#times {padding:0;list-style:none;counter-reset:run;font-variant-numeric:tabular-nums;margin-bottom:0}
+#times li {border-top:1px solid var(--line);padding:7px 0}
+#times li::before {counter-increment:run;content:counter(run,decimal-leading-zero);color:var(--muted);margin-right:16px;font-size:.85rem}
+#times li:first-child {color:var(--accent);font-weight:bold}
+.row h2 {margin-right:auto}
+@media(max-width:640px){
+ #fields {grid-template-columns:repeat(2,minmax(0,1fr))}
+ #fields label:last-child {grid-column:1/-1}
+ .primary {padding:10px 14px}
+ input {flex-basis:165px}
+}
+</style>
+</head>
+<body>
+<header><a href="../../">1日1ツール工房</a></header>
+<main>
+<h1>cron式ビルダー・次回実行確認</h1>
+<p>入力データは外部送信されません。処理はすべてあなたのブラウザ内で行われます。</p>
+<section class="card">
+<h2>プリセット</h2>
+<div id="presets"></div>
+<div id="fields"></div>
+<label for="expression"><strong>cron式</strong>（直接編集できます）</label>
+<div class="row">
+<input id="expression" value="0 9 * * 1-5" placeholder="0 9 * * 1-5" autocomplete="off" spellcheck="false" aria-describedby="hint error">
+<button class="primary" id="copy" disabled>コピー</button>
+</div>
+<small id="hint">分 時 日 月 曜日の順に、半角スペースで区切ります。</small>
+<p id="feedback" role="status"></p>
+<p id="error" role="alert"></p>
+<div id="summary" aria-live="polite" hidden></div>
+</section>
+<section class="card">
+<div class="row"><h2>次回からの実行予定（10件）</h2><button id="refresh" disabled>現在時刻から再計算</button></div>
+<p id="zone"></p>
+<ol id="times"></ol>
+</section>
+<h2>使い方</h2>
+<ol>
+<li>プリセットを選ぶか、既存のcron式を貼り付けます。</li>
+<li>分・時・日・月・曜日を選んで、日本語の説明と実行予定を確認します。</li>
+<li>「コピー」で式をコピーし、実行先のタイムゾーンを確認して設定します。</li>
+</ol>
+<h2>よくある質問</h2>
+<dl>
+<dt>どの書式に対応していますか？</dt>
+<dd>数字の5項目形式です。*（すべて）、1,3（複数）、1-5（範囲）、*/15 や 9-17/2（間隔）が使えます。曜日は日曜が0または7、月曜から土曜が1〜6です。秒や英字、特殊記号の L・W・# には対応していません。</dd>
+<dt>日と曜日を両方指定するとどうなりますか？</dt>
+<dd>両方が数字で始まる場合は、どちらかに一致すると実行します。例えば「0 9 1 * 1」は毎月1日と毎週月曜の9時です。片方でも * で始まる場合は両方の条件を満たす日が対象です。</dd>
+<dt>サーバーの実行時刻と違うのはなぜですか？</dt>
+<dd>予定はブラウザの現地時刻で計算します。サーバーのタイムゾーンや夏時間の扱いによって差が出ます。このページではジョブの登録や実行は行いません。</dd>
+</dl>
+<aside>
+<!-- TODO 有料版では複数タイムゾーンの実行予定を並べて比較できるようにする。 -->
+<a href="#">有料版（準備中）</a>　複数タイムゾーンでの実行予定の比較を予定しています。
+</aside>
+</main>
+<script>
+'use strict';
+const days = '日月火水木金土';
+const fields = [['分',0,59],['時',0,23],['日',1,31],['月',1,12],['曜日',0,7]];
+const every = ['毎分','毎時','毎日','毎月','すべての曜日'];
+function unit(i,n) {
+  return i === 4 ? days[n%7]+'曜日' : n+fields[i][0];
+}
+function describe(i,s) {
+  if (s === '*') return every[i];
+  return s.split(',').map(part => {
+    const [range,step] = part.split('/');
+    const span = range === '*' ? every[i] : range.split('-').map(n => unit(i,Number(n))).join('〜');
+    if (!step) return span;
+    const start = range === '*' ? ['毎時0分','毎日0時','毎月1日','毎年1月','毎週日曜日'][i]+'から' : span+'の範囲で';
+    return start+step+['分','時間','日','か月','日'][i]+'おき';
+  }).join('・');
+}
+function parse(expr) {
+  const parts = expr.trim().split(/\s+/);
+  if (parts.length !== 5) throw Error('分・時・日・月・曜日の5項目を入力してください。');
+  const sets = parts.map((s,i) => {
+    const [label,min,max] = fields[i];
+    const values = new Set();
+    for (const part of s.split(',')) {
+      const match = /^(\*|(\d+)(?:-(\d+))?)(?:\/(\d+))?$/.exec(part);
+      if (!match || (match[4] && match[2] && !match[3]))
+        throw Error(label+'の書式を確認してください。間隔は * または範囲に指定します。');
+      const first = Number(match[2] ?? min);
+      const last = Number(match[3] ?? match[2] ?? max);
+      const step = Number(match[4] ?? 1);
+      if (first < min || last > max || first > last)
+        throw Error(label+'は'+min+'〜'+max+'の範囲で小さい順に指定してください。');
+      if (!Number.isSafeInteger(step) || step < 1) throw Error(label+'の間隔には正の整数を指定してください。');
+      for (let n=first;n<=last;n+=step) values.add(i===4 ? n%7 : n);
+    }
+    return values;
+  });
+  const either = !parts[2].startsWith('*') && !parts[4].startsWith('*');
+  const [minute,hour,date,month,weekday] = parts.map((s,i)=>describe(i,s));
+  const when = parts[4]==='*' ? date : parts[2]==='*' ? weekday : date+(either?' または ':' かつ ')+weekday;
+  const clock = parts[1]==='*' && (parts[0]==='*' || parts[0].startsWith('*/'))
+    ? minute : hour+(parts[0]==='*' ? 'の' : parts[0].includes('/') ? '、' : '')+minute;
+  const conditions = [month,when,clock].filter(value=>value!=='毎月' || when!=='毎日');
+  return {parts,sets,either,summary:conditions.join('、')+'に実行'};
+}
+function upcoming(schedule,now=new Date()) {
+  const {sets:[minutes,hours,dates,months,weekdays],either} = schedule;
+  const runs = [];
+  const day = new Date(now);
+  day.setHours(0,0,0,0);
+  // 閏日を10回含む期間を確保し、存在しない日付でも探索を終了する。
+  const limit = day.getFullYear()+50;
+  while (day.getFullYear()<limit && runs.length<10) {
+    const date = dates.has(day.getDate()), weekday = weekdays.has(day.getDay());
+    const matches = months.has(day.getMonth()+1) && (either ? date || weekday : date && weekday);
+    const start = day.getTime();
+    day.setDate(day.getDate()+1);
+    day.setHours(0,0,0,0);
+    if (!matches) continue;
+    // 実時間で進め、夏時間で飛ぶ分や重複する分を反映する。
+    for (let t=start;t<day && runs.length<10;t+=60000) {
+      if (t<=now) continue;
+      const time = new Date(t);
+      if (hours.has(time.getHours()) && minutes.has(time.getMinutes())) runs.push(time);
+    }
+  }
+  return runs;
+}
+
+const byId = id => document.getElementById(id);
+const input = byId('expression'), copy = byId('copy'), refresh = byId('refresh');
+const presets = [
+  ['毎分','* * * * *'],['15分ごと','*/15 * * * *'],['毎時0分','0 * * * *'],
+  ['毎日0時','0 0 * * *'],['月〜金 9時','0 9 * * 1-5'],['毎週月曜 9時','0 9 * * 1'],['毎月1日 0時','0 0 1 * *']
+];
+const buttons = presets.map(([name,expr])=>{
+  const button = document.createElement('button');
+  button.textContent = name;
+  button.onclick = ()=>{input.value=expr; render();};
+  byId('presets').append(button);
+  return button;
+});
+const choices = [['*/5','*/10','*/15','*/30'],['*/2','*/6','*/12'],[],[],['1-5','0,6']];
+const selects = fields.map(([name,min,max],i)=>{
+  const label = document.createElement('label');
+  label.textContent = name;
+  const select = document.createElement('select');
+  select.add(new Option(every[i],'*'));
+  for (const s of choices[i]) select.add(new Option(describe(i,s),s));
+  for (let n=min;n<=max;n++) select.add(new Option(unit(i,n)+(n===7 && i===4?' (7)':''),String(n)));
+  select.onchange = ()=>{
+    input.value = selects.map(el=>el.value).join(' ');
+    render();
+  };
+  label.append(select);
+  byId('fields').append(label);
+  return select;
+});
+const pad = n=>String(n).padStart(2,'0');
+function render() {
+  const expr = input.value.trim().replace(/\s+/g,' ');
+  const error = byId('error'), summary = byId('summary'), times = byId('times');
+  byId('feedback').textContent = error.textContent = '';
+  times.replaceChildren();
+  summary.hidden = copy.disabled = refresh.disabled = true;
+  buttons.forEach((button,i)=>button.setAttribute('aria-pressed',String(expr===presets[i][1])));
+  let schedule;
+  try {
+    if (expr) schedule = parse(expr);
+    else error.textContent = 'cron式を入力するか、プリセットを選んでください。';
+  } catch (e) { error.textContent = e.message; }
+  selects.forEach((select,i)=>{
+    select.querySelector('[data-custom]')?.remove();
+    const value = schedule?.parts[i] ?? '*';
+    select.value = value;
+    if (select.selectedIndex<0) {
+      const option = new Option(value,value);
+      option.dataset.custom = '';
+      select.add(option);
+      select.value = value;
+    }
+  });
+  if (!schedule) return;
+  const runs = upcoming(schedule);
+  summary.textContent = schedule.summary;
+  summary.hidden = false;
+  if (!runs.length) {
+    error.textContent = '今後約50年間に実行予定がありません。日付と曜日を確認してください。';
+    return;
+  }
+  for (const d of runs) {
+    const li = document.createElement('li');
+    li.textContent = d.getFullYear()+'/'+pad(d.getMonth()+1)+'/'+pad(d.getDate())+'（'+days[d.getDay()]+'） '+pad(d.getHours())+':'+pad(d.getMinutes());
+    times.append(li);
+  }
+  copy.disabled = refresh.disabled = false;
+}
+byId('zone').textContent = '端末のタイムゾーン（'+Intl.DateTimeFormat().resolvedOptions().timeZone+'）';
+input.oninput = refresh.onclick = render;
+copy.onclick = async ()=>{
+  try {
+    await navigator.clipboard.writeText(input.value.trim().replace(/\s+/g,' '));
+    byId('feedback').textContent = 'コピーしました。';
+  } catch {
+    input.select();
+    byId('feedback').textContent = 'コピーできませんでした。選択した式を手動でコピーしてください。';
+  }
+};
+render();
+</script>
+</body>
+</html>

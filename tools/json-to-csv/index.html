@@ -1,0 +1,320 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>JSON⇔CSV詳細変換｜ブラウザ完結・外部送信なし</title>
+<meta name="description" content="JSONとCSVの相互変換をブラウザ内だけで実行。入力データは外部送信されない。">
+<meta property="og:title" content="JSON⇔CSV詳細変換｜ブラウザ完結・外部送信なし">
+<meta property="og:type" content="website">
+<meta property="og:description" content="JSONとCSVの相互変換をブラウザ内だけで実行。入力データは外部送信されない。">
+<meta property="og:url" content="https://idsenee.github.io/hayato-tools/tools/json-to-csv/">
+<link rel="stylesheet" href="../../assets/common.css">
+<script type="application/ld+json">
+{"@context":"https://schema.org","@type":"WebApplication","name":"JSON⇔CSV詳細変換","applicationCategory":"UtilitiesApplication","operatingSystem":"Any","offers":{"@type":"Offer","price":0,"priceCurrency":"JPY"}}
+</script>
+<style>
+.row {display:flex;align-items:center;flex-wrap:wrap;gap:10px 18px;margin:12px 0}
+textarea,select {font:inherit;color:inherit;background:var(--bg);border:1px solid var(--line);border-radius:9px;padding:8px}
+textarea {display:block;width:100%;resize:vertical;font:16px/1.5 monospace;margin-top:5px}
+textarea[readonly],th {background:var(--wash)}
+#message {color:var(--accent)}
+#message.error {color:var(--error)}
+#preview {overflow:auto;max-height:320px}
+table {border-collapse:collapse;width:100%;font-size:.9rem}
+th,td {border:1px solid var(--line);padding:5px 10px;text-align:left;white-space:pre-wrap;min-width:6em}
+@media(max-width:420px){button {flex:1 0 100%}}
+</style>
+</head>
+<body>
+<header><a href="../../">1日1ツール工房</a></header>
+<main>
+<h1>JSON⇔CSV詳細変換</h1>
+<p>入力データは外部送信されません。処理はすべてあなたのブラウザ内で行われます。</p>
+<div class="card">
+<div class="row">
+<label>変換方向 <select id="direction"><option value="csv">JSON → CSV</option><option value="json">CSV → JSON</option></select></label>
+<label>区切り文字 <select id="delimiter">
+<option value=",">カンマ (,)</option><option value="&#9;">タブ</option>
+<option value=";">セミコロン (;)</option><option value="|">縦棒 (|)</option>
+</select></label>
+</div>
+<label id="option"><input type="checkbox" id="flatten"> ネストを平坦化する（例：住所.市）</label>
+<div class="row"><label for="source" id="inputLabel"></label></div>
+<textarea id="source" rows="5" spellcheck="false" autocomplete="off"></textarea>
+<div class="row">
+<button class="primary" id="convert" disabled>変換する</button>
+<span role="status" id="message"></span>
+</div>
+<label for="result" id="outputLabel"></label>
+<textarea id="result" rows="5" readonly spellcheck="false"></textarea>
+<div class="row">
+<button id="copy" disabled>結果をコピー</button>
+<button id="download" disabled>ダウンロード</button>
+</div>
+<div id="preview" tabindex="0" hidden><table>
+<caption>プレビュー（先頭20行・20列まで）</caption>
+<tbody id="cells"></tbody>
+</table></div>
+</div>
+<h2>使い方</h2>
+<ol>
+<li>変換方向と区切り文字を選びます。JSONの子項目を別々の列にする場合は平坦化を選びます。</li>
+<li>オブジェクトの配列または見出し付きのCSVを貼り付け、「変換する」を押します。</li>
+<li>プレビューで列と値を確認し、結果をコピーまたはダウンロードします。</li>
+</ol>
+<h2>よくある質問</h2>
+<dl>
+<dt>平坦化すると何が変わりますか？</dt>
+<dd>入れ子のオブジェクトを「住所.市」のようにドットでつないだ列に展開します。平坦化しない場合のオブジェクトと配列は、JSON形式で1セルに収めます。</dd>
+<dt>往復変換で元の型に戻りますか？</dt>
+<dd>CSVからは全セルを文字列として読み、列名のドットもそのまま残します。JSONの null と欠けた項目はCSVでは空欄になります。長い番号はJSONでも文字列で入力してください。</dd>
+<dt>CSVの値に改行や区切り文字を含められますか？</dt>
+<dd>はい。値全体を二重引用符で囲み、値の中の二重引用符は2つ続けて書きます。CSV出力時は自動で処理します。</dd>
+</dl>
+<!-- TODO: 有料版で列ごとの型指定と変換設定の保存に対応する。 -->
+<aside><a href="#">有料版（準備中）</a> 列ごとの型指定と変換設定の保存を予定しています。</aside>
+</main>
+<script>
+'use strict';
+function failAt(text, offset, reason) {
+  const lines = text.slice(0, offset).split(/\r\n?|\n/);
+  throw new Error(`${lines.length}行${lines.at(-1).length + 1}列目：${reason}`);
+}
+
+// JSON.parse が位置を返さない場合のみ、文法に沿って最初の不正なトークンを探す。
+function syntaxOffset(text) {
+  let i = 0;
+  function peek() {
+    while (i < text.length && /[ \t\r\n]/.test(text[i])) i++;
+    return text[i];
+  }
+  function take(char) {
+    if (peek() !== char) return false;
+    i++;
+    return true;
+  }
+  function string() {
+    if (!take('"')) return false;
+    while (i < text.length) {
+      if (text[i] === '"') {
+        i++;
+        return true;
+      }
+      if (text[i] < ' ') return false;
+      if (text[i++] !== '\\') continue;
+      if (text[i] === 'u') {
+        i++;
+        for (let k = 0; k < 4; k++) {
+          if (!/[0-9a-f]/i.test(text[i] || '')) return false;
+          i++;
+        }
+      } else {
+        if (!/["\\/bfnrt]/.test(text[i] || '')) return false;
+        i++;
+      }
+    }
+    return false;
+  }
+  function value() {
+    const ch = peek();
+    if (ch === '"') return string();
+    if (ch === '[' || ch === '{') {
+      const close = ch === '[' ? ']' : '}';
+      i++;
+      if (take(close)) return true;
+      do {
+        if (ch === '{' && (!string() || !take(':'))) return false;
+        if (!value()) return false;
+      } while (take(','));
+      return take(close);
+    }
+    for (const word of ['null','true','false']) {
+      if (ch !== word[0]) continue;
+      for (const letter of word) {
+        if (text[i] !== letter) return false;
+        i++;
+      }
+      return true;
+    }
+    const number = /-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?/y;
+    number.lastIndex = i;
+    if (!number.test(text)) return false;
+    i = number.lastIndex;
+    return true;
+  }
+  if (value()) peek();
+  return i;
+}
+
+function toCsv(text, sep, flatten) {
+  let records;
+  try {
+    records = JSON.parse(text);
+  } catch (error) {
+    const position = error.message.match(/position (\d+)/);
+    const location = error.message.match(/line (\d+) column (\d+)/);
+    if (location) throw new Error(`${location[1]}行${location[2]}列目：JSONの構文を確認してください。`);
+    failAt(text, position ? Number(position[1]) : syntaxOffset(text), 'JSONの構文を確認してください。');
+  }
+  if (!Array.isArray(records) || !records.length) throw new Error('配列の先頭に少なくとも1件のオブジェクトが必要です。');
+  const columns = new Set();
+  const object = v => v !== null && typeof v === 'object' && !Array.isArray(v);
+  const data = records.map((item, i) => {
+    if (!object(item)) throw new Error(`${i+1}件目：オブジェクトが必要です。`);
+    const row = new Map();
+    function visit(obj, prefix) {
+      for (const [key, value] of Object.entries(obj)) {
+        const name = prefix + key;
+        if (flatten && object(value) && Object.keys(value).length) {
+          visit(value, name + '.');
+          continue;
+        }
+        if (!name.trim() || row.has(name)) throw new Error(`${i+1}件目：空または重複する列名があります。`);
+        columns.add(name);
+        row.set(name, typeof value === 'string' ? value : value === null ? '' : JSON.stringify(value));
+      }
+    }
+    visit(item, '');
+    return row;
+  });
+  const headers = [...columns];
+  if (!headers.length) throw new Error('1件目以降に列名がありません。');
+  function quote(value) {
+    if (headers.length === 1 && !value) return '""';
+    return value.includes(sep) || /["\r\n]/.test(value) ? '"' + value.replaceAll('"','""') + '"' : value;
+  }
+  const rows = data.map(row => headers.map(key => row.get(key) ?? ''));
+  const output = [headers, ...rows].map(row => row.map(quote).join(sep)).join('\r\n');
+  return {headers, rows, output};
+}
+
+function toJson(text, sep) {
+  const rows = [];
+  let headers, i = 0;
+  while (i < text.length) {
+    const start = i;
+    const row = [];
+    while (true) {
+      let value = '';
+      if (text[i] === '"') {
+        const opening = i++;
+        while (true) {
+          const end = text.indexOf('"', i);
+          if (end < 0) failAt(text, opening, '引用符が閉じていません。');
+          value += text.slice(i, end);
+          i = end + 1;
+          if (text[i] !== '"') break;
+          value += '"';
+          i++;
+        }
+        if (i < text.length && text[i] !== sep && !/[\r\n]/.test(text[i])) {
+          failAt(text, i, '閉じ引用符の後には区切り文字か改行が必要です。');
+        }
+      } else {
+        const begin = i;
+        while (i < text.length && text[i] !== sep && !/[\r\n]/.test(text[i])) {
+          if (text[i] === '"') failAt(text, i, '値の途中に引用符があります。');
+          i++;
+        }
+        value = text.slice(begin, i);
+      }
+      row.push(value);
+      if (text[i] !== sep) break;
+      i++;
+    }
+    if (!headers) {
+      const seen = new Set();
+      row.forEach((name, j) => {
+        if (!name.trim() || seen.has(name)) throw new Error(`見出しの${j+1}列目：列名が空または重複しています。`);
+        seen.add(name);
+      });
+      headers = row;
+    } else {
+      if (row.length !== headers.length) failAt(text, start, `見出しは${headers.length}列ですが、この行は${row.length}列です。`);
+      rows.push(row);
+    }
+    if (text[i] === '\r') i++;
+    if (text[i] === '\n') i++;
+  }
+  const records = rows.map(row => Object.fromEntries(headers.map((key,j) => [key,row[j]])));
+  return {headers, rows, output:JSON.stringify(records, null, 2)};
+}
+
+const byId = id => document.getElementById(id);
+const source = byId('source');
+const direction = byId('direction');
+const delimiter = byId('delimiter');
+const convert = byId('convert');
+const copy = byId('copy');
+const download = byId('download');
+const message = byId('message');
+const cells = byId('cells');
+let output = '';
+
+function reset() {
+  const csv = direction.value === 'csv';
+  byId('option').hidden = !csv;
+  byId('inputLabel').textContent = csv ? '入力（JSON配列）' : '入力（見出し付きCSV）';
+  byId('outputLabel').textContent = csv ? '結果（CSV）' : '結果（JSON）';
+  source.placeholder = csv ? '[{"名前":"葵","住所":{"市":"京都市"}}]' : ['名前','市'].join(delimiter.value) + '\n' + ['葵','京都市'].join(delimiter.value);
+  convert.disabled = !source.value.trim();
+  copy.disabled = download.disabled = true;
+  output = byId('result').value = message.textContent = '';
+  message.className = '';
+  cells.replaceChildren();
+  byId('preview').hidden = true;
+}
+source.oninput = direction.onchange = delimiter.onchange = byId('flatten').onchange = reset;
+reset();
+
+convert.onclick = () => {
+  reset();
+  try {
+    const input = source.value.replace(/^\uFEFF/, '');
+    const data = direction.value === 'csv'
+      ? toCsv(input, delimiter.value, byId('flatten').checked)
+      : toJson(input, delimiter.value);
+    [data.headers, ...data.rows.slice(0,20)].forEach((row,i) => {
+      const tr = cells.insertRow();
+      for (const value of row.slice(0,20)) {
+        const cell = document.createElement(i ? 'td' : 'th');
+        cell.textContent = value;
+        tr.append(cell);
+      }
+    });
+    byId('preview').hidden = false;
+    output = data.output;
+    byId('result').value = output;
+    message.textContent = `${data.rows.length}件・${data.headers.length}列を変換しました。`;
+    copy.disabled = download.disabled = false;
+  } catch (error) {
+    message.className = 'error';
+    message.textContent = error.message;
+  }
+};
+
+copy.onclick = async () => {
+  const value = output;
+  try {
+    await navigator.clipboard.writeText(value);
+    if (value === output) message.textContent = 'コピーしました。';
+  } catch {
+    if (value !== output) return;
+    byId('result').select();
+    message.textContent = '選択した結果を手動でコピーしてください。';
+  }
+};
+
+download.onclick = () => {
+  const link = document.createElement('a');
+  const type = direction.value === 'csv' ? 'text/csv' : 'application/json';
+  link.href = URL.createObjectURL(new Blob([output], {type:type + ';charset=utf-8'}));
+  link.download = 'converted.' + direction.value;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 10000);
+};
+</script>
+</body>
+</html>

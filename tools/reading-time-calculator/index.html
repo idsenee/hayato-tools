@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src data:; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<title>読了時間・原稿用紙換算｜ブラウザ完結・外部送信なし</title>
+<meta name="description" content="読了時間の計算をブラウザ内だけで実行。入力データは外部送信されない。">
+<meta property="og:title" content="読了時間・原稿用紙換算｜ブラウザ完結・外部送信なし">
+<meta property="og:type" content="website">
+<meta property="og:description" content="読了時間の計算をブラウザ内だけで実行。入力データは外部送信されない。">
+<meta property="og:url" content="https://idsenee.github.io/hayato-tools/tools/reading-time-calculator/">
+<link rel="stylesheet" href="../../assets/common.css">
+<script type="application/ld+json">
+{"@context":"https://schema.org","@type":"WebApplication","name":"読了時間・原稿用紙換算","applicationCategory":"UtilitiesApplication","operatingSystem":"Any","offers":{"@type":"Offer","price":0,"priceCurrency":"JPY"}}
+</script>
+<link rel="canonical" href="https://idsenee.github.io/hayato-tools/tools/reading-time-calculator/">
+<style>
+label{display:block;font-weight:600}
+textarea,input{display:block;width:100%;margin:8px 0 16px;font:inherit;accent-color:var(--accent)}
+textarea{padding:12px;resize:vertical;background:var(--bg);color:inherit;border:1px solid var(--line);border-radius:10px}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+#results div{background:var(--wash);border-radius:10px;padding:10px 14px}
+#results dt{font-size:.88rem;color:var(--muted)}
+#results dd{margin:0;font-size:1.2rem;font-weight:bold;color:var(--accent)}
+#results div:first-child{grid-column:1/-1}
+#results div:first-child dd{font-size:1.65rem}
+#status{display:block;margin-top:8px}
+#status.error{color:var(--error)}
+@media(max-width:540px){.speeds{grid-template-columns:1fr;gap:0}}
+</style>
+</head>
+<body>
+<header><a href="../../">1日1ツール工房</a></header>
+<main>
+<h1>読了時間・原稿用紙換算</h1>
+<p>入力データは外部送信されません。処理はすべてあなたのブラウザ内で行われます。</p>
+<section class="card" aria-label="時間と枚数の計算">
+<label for="source">本文</label>
+<textarea id="source" rows="6" placeholder="ここに文章を入力または貼り付けてください" spellcheck="false" autocomplete="off"></textarea>
+<div class="grid speeds">
+<label>読む速度　<span id="readValue"></span>字/分
+<input type="range" id="read" min="100" max="2000" step="50" value="600"></label>
+<label>話す速度　<span id="speakValue"></span>字/分
+<input type="range" id="speak" min="100" max="600" step="10" value="300"></label>
+</div>
+<h2>計算結果</h2>
+<dl class="grid" id="results" aria-live="polite">
+<div><dt>読了時間</dt><dd>—</dd></div>
+<div><dt>話す時間</dt><dd>—</dd></div>
+<div><dt>原稿用紙（400字）</dt><dd>—</dd></div>
+<div><dt>文字数</dt><dd>—</dd></div>
+<div><dt>段落数・文数</dt><dd>—</dd></div>
+</dl>
+<button class="primary" id="copy" disabled>結果をコピー</button>
+<span role="status" id="status"></span>
+</section>
+<h2>使い方</h2>
+<ol>
+<li>本文に原稿を貼り付けます。</li>
+<li>読む速度と話す速度をスライダーで調整します。</li>
+<li>自動で更新された時間や枚数を確認し、「結果をコピー」を押します。</li>
+</ol>
+<h2>よくある質問</h2>
+<dl>
+<dt>時間はどう計算しますか？</dt>
+<dd>空白と改行を除いた文字数を毎分の文字数で割り、秒単位で切り上げます。実際の時間は内容や間の取り方によって変わります。</dd>
+<dt>原稿用紙の枚数は実際のレイアウトと一致しますか？</dt>
+<dd>400字ごとに1枚とし、端数を切り上げた目安です。字下げや改行による空きマスは含みません。</dd>
+<dt>段落と文はどう数えますか？</dt>
+<dd>空行を除いた各行を1段落とします。各段落を「。」「！」「？」「!」「?」で区切り、空でない部分を1文と数えます。文末の閉じかぎ括弧は直前の文に含めます。</dd>
+</dl>
+<aside><!-- TODO: 有料版で章ごとの読了時間を一括集計 -->
+<a href="#">有料版（準備中）</a> 章ごとの読了時間を一括集計できるようにする予定です。</aside>
+</main>
+<script>
+'use strict';
+const source = document.getElementById('source');
+const read = document.getElementById('read');
+const speak = document.getElementById('speak');
+const copy = document.getElementById('copy');
+const statusLine = document.getElementById('status');
+const rows = document.querySelectorAll('#results div');
+
+function duration(count, rate) {
+  const seconds = Math.ceil(count * 60 / rate);
+  return Math.floor(seconds / 60) + '分' + seconds % 60 + '秒';
+}
+
+function calculate(text, reading, speaking) {
+  const lines = text.split(/\r\n?|\n/).filter(line => /\S/.test(line));
+  let count = 0;
+  let sentences = 0;
+  for (const line of lines) {
+    for (const char of line) {
+      if (!/\s/.test(char)) count++;
+    }
+    sentences += line.split(/[。！？!?]+[」』]*/u).filter(part => /\S/.test(part)).length;
+  }
+  if (!count) return null;
+  return [
+    duration(count, reading), duration(count, speaking),
+    Math.ceil(count / 400) + '枚', count + '字',
+    lines.length + '段落・' + sentences + '文'
+  ];
+}
+
+function update() {
+  document.getElementById('readValue').textContent = read.value;
+  document.getElementById('speakValue').textContent = speak.value;
+  statusLine.className = '';
+  statusLine.textContent = '';
+  let values;
+  try {
+    values = calculate(source.value, Number(read.value), Number(speak.value));
+  } catch {
+    statusLine.className = 'error';
+    statusLine.textContent = '計算できませんでした。本文を短くして再度お試しください。';
+  }
+  copy.disabled = !values;
+  rows.forEach((row, i) => {
+    row.querySelector('dd').textContent = values ? values[i] : '—';
+  });
+}
+
+copy.addEventListener('click', async () => {
+  const summary = Array.from(rows, row =>
+    row.querySelector('dt').textContent + '：' + row.querySelector('dd').textContent);
+  summary.push('読む速度：' + read.value + '字/分', '話す速度：' + speak.value + '字/分');
+  try {
+    await navigator.clipboard.writeText(summary.join('\n'));
+    statusLine.className = '';
+    statusLine.textContent = '結果をコピーしました。';
+  } catch {
+    statusLine.className = 'error';
+    statusLine.textContent = 'コピーできませんでした。計算結果を選択して手動でコピーしてください。';
+  }
+});
+for (const field of [source, read, speak]) field.addEventListener('input', update);
+update();
+</script>
+</body>
+</html>

@@ -65,6 +65,10 @@
 - [温度・料理単位変換](tools/temperature-converter/): 温度や料理単位の変換をブラウザ内だけで実行。入力データは外部送信されない。
 - [Gitコマンド生成](tools/git-command-builder/): Gitコマンドの生成をブラウザ内だけで実行。入力データは外部送信されない。
 - [配色パレット生成](tools/color-palette-generator/): 配色パレット生成をブラウザ内だけで実行。入力データは外部送信されない。
+- [2進数・16進数変換](tools/binary-hex-converter/): 進数変換をブラウザ内だけで実行。入力データは外部送信されない。
+- [画像⇔Base64変換](tools/image-base64/): 画像とBase64の相互変換をブラウザ内だけで実行。画像は外部送信されない。
+- [読了時間・原稿用紙換算](tools/reading-time-calculator/): 読了時間の計算をブラウザ内だけで実行。入力データは外部送信されない。
+- [電気代計算](tools/electricity-cost-calculator/): 電気代の計算をブラウザ内だけで実行。入力データは外部送信されない。
 
 ## Machine-readable index
 - [tools.json](tools.json)

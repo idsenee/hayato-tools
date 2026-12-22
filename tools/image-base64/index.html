@@ -1,0 +1,192 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src data:; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<title>画像⇔Base64変換｜ブラウザ完結・外部送信なし</title>
+<meta name="description" content="画像とBase64の相互変換をブラウザ内だけで実行。画像は外部送信されない。">
+<meta property="og:title" content="画像⇔Base64変換｜ブラウザ完結・外部送信なし">
+<meta property="og:type" content="website">
+<meta property="og:description" content="画像とBase64の相互変換をブラウザ内だけで実行。画像は外部送信されない。">
+<meta property="og:url" content="https://idsenee.github.io/hayato-tools/tools/image-base64/">
+<link rel="stylesheet" href="../../assets/common.css">
+<script type="application/ld+json">
+{"@context":"https://schema.org","@type":"WebApplication","name":"画像⇔Base64変換","applicationCategory":"MultimediaApplication","operatingSystem":"Any","offers":{"@type":"Offer","price":0,"priceCurrency":"JPY"}}
+</script>
+<link rel="canonical" href="https://idsenee.github.io/hayato-tools/tools/image-base64/">
+<style>
+label{display:block;font-weight:600}
+input,textarea,select{width:100%;margin:6px 0 12px;font:inherit;color:inherit}
+textarea,select{padding:10px;border:1px solid var(--line);border-radius:10px;background:var(--bg)}
+textarea{display:block;resize:vertical;font:1rem/1.45 monospace;word-break:break-all}
+hr{border:0;border-top:1px solid var(--line);margin:18px 0}
+#status{color:var(--error)}
+#preview{display:block;max-width:100%;max-height:260px;margin:12px auto}
+#size{margin-bottom:12px}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<header><a href="../../">1日1ツール工房</a></header>
+<main>
+<h1>画像⇔Base64変換</h1>
+<p>入力データは外部送信されません。処理はすべてあなたのブラウザ内で行われます。</p>
+<section class="card" aria-label="変換元">
+<label for="file">画像を選択してBase64に変換</label>
+<small>PNG・JPEG・GIF・WebP</small>
+<input id="file" type="file" accept="image/png,image/jpeg,image/gif,image/webp">
+<hr>
+<label for="source">または、Base64・Data URLを貼り付け</label>
+<textarea id="source" rows="4" spellcheck="false" autocomplete="off" placeholder="data:image/png;base64,…"></textarea>
+<button class="primary" id="decode" disabled>画像に変換</button>
+<p id="status" role="status"></p>
+</section>
+<section class="card" id="result" hidden>
+<h2>変換結果</h2>
+<img id="preview" alt="変換した画像のプレビュー">
+<p id="size"></p>
+<button id="save" disabled>画像をダウンロード</button>
+<hr>
+<label for="format">出力形式</label>
+<select id="format">
+<option value="raw">Base64</option>
+<option value="url">Data URL</option>
+<option value="html">HTML（画像）</option>
+<option value="css">CSS（背景画像）</option>
+</select>
+<textarea id="output" rows="5" readonly spellcheck="false" aria-label="変換結果のコード"></textarea>
+<button id="copy" disabled>コピー</button>
+<span id="message" role="status"></span>
+</section>
+<h2>使い方</h2>
+<ol>
+<li>画像ファイルを選ぶか、Base64を貼り付けて「画像に変換」を押します。</li>
+<li>プレビューで画像とサイズを確認します。</li>
+<li>画像をダウンロードするか、出力形式を選んでコードをコピーします。</li>
+</ol>
+<h2>よくある質問（FAQ）</h2>
+<dl>
+<dt>Base64とData URLの違いは？</dt>
+<dd>Data URLはBase64の先頭に画像形式などを加えたもので、HTMLの画像の参照先に使えます。</dd>
+<dt>変換で画質は落ちますか？</dt>
+<dd>画像を再圧縮しないため、画質は変わりません。撮影情報なども残ります。</dd>
+<dt>埋め込みに向いている画像は？</dt>
+<dd>Base64にするとデータ量が約1.33倍になります。小さなアイコンなどに向いています。</dd>
+</dl>
+<aside><!-- TODO: 有料版で複数画像の一括変換に対応 -->
+<a href="#">有料版（準備中）</a> 複数画像の一括変換を予定しています。</aside>
+</main>
+<script>
+'use strict';
+const byId = id => document.getElementById(id);
+const file = byId('file'), source = byId('source'), decode = byId('decode');
+const result = byId('result'), preview = byId('preview'), statusText = byId('status');
+const output = byId('output'), format = byId('format'), message = byId('message');
+const save = byId('save'), copy = byId('copy');
+let current = null;
+let revision = 0;
+
+function parseImage(text) {
+  const match = /^(?:data:(image\/[a-z0-9.+-]+);base64,)?([a-z0-9+/=\s]+)$/i.exec(text.trim());
+  const body = match ? match[2].replace(/\s/g, '') : '';
+  if (!body || !/^[A-Za-z0-9+/]+={0,2}$/.test(body) || body.length % 4 === 1 ||
+      (body.includes('=') && body.length % 4 !== 0)) {
+    throw new Error('Base64または画像のData URLを確認してください。');
+  }
+  const raw = body.padEnd(Math.ceil(body.length / 4) * 4, '=');
+  const head = atob(raw.slice(0, 16));
+  let type;
+  if (head.startsWith('\x89PNG\r\n\x1a\n')) type = 'png';
+  else if (head.startsWith('\xff\xd8\xff')) type = 'jpeg';
+  else if (/^GIF8[79]a/.test(head)) type = 'gif';
+  else if (head.startsWith('RIFF') && head.slice(8, 12) === 'WEBP') type = 'webp';
+  else throw new Error('PNG・JPEG・GIF・WebPの画像を指定してください。');
+  const mime = 'image/' + type;
+  if (match[1] && match[1].toLowerCase() !== mime) {
+    throw new Error('Data URLの形式と画像の内容が一致しません。');
+  }
+  const bytes = raw.length / 4 * 3 - (raw.endsWith('==') ? 2 : raw.endsWith('=') ? 1 : 0);
+  return {raw, type, bytes, url: 'data:' + mime + ';base64,' + raw};
+}
+
+function codeFor(image, mode) {
+  if (mode === 'html') return '<img src="' + image.url + '" alt="">';
+  if (mode === 'css') return 'background-image: url("' + image.url + '");';
+  return image[mode];
+}
+
+function reset() {
+  revision++;
+  current = null;
+  result.hidden = save.disabled = copy.disabled = true;
+  preview.removeAttribute('src');
+  output.value = message.textContent = statusText.textContent = '';
+  decode.disabled = !source.value.trim();
+}
+
+function renderCode() {
+  message.textContent = '';
+  output.value = current ? codeFor(current, format.value) : '';
+}
+
+async function convert(selected) {
+  reset();
+  const id = revision;
+  statusText.textContent = '変換中…';
+  try {
+    const text = selected ? await new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(reader.result.split(',')[1]);
+      reader.onerror = () => reject(new Error('ファイルを読み込めませんでした。'));
+      reader.readAsDataURL(selected);
+    }) : source.value;
+    if (id !== revision) return;
+    const image = parseImage(text);
+    preview.src = image.url;
+    await preview.decode();
+    if (id !== revision) return;
+    current = image;
+    byId('size').textContent = image.type.toUpperCase() + ' ・ ' + preview.naturalWidth + ' × ' +
+      preview.naturalHeight + ' px ・ 画像 ' + image.bytes.toLocaleString() +
+      ' バイト ・ Base64 ' + image.raw.length.toLocaleString() + ' 文字';
+    renderCode();
+    result.hidden = save.disabled = copy.disabled = false;
+    statusText.textContent = '';
+  } catch (error) {
+    if (id !== revision) return;
+    statusText.textContent = error.name === 'Error' ? error.message : '画像を読み込めません。データの破損や不足を確認してください。';
+  }
+}
+
+source.oninput = () => { file.value = ''; reset(); };
+file.onchange = () => {
+  const selected = file.files[0];
+  if (!selected) return reset();
+  source.value = '';
+  file.value = '';
+  convert(selected);
+};
+decode.onclick = () => convert();
+format.onchange = renderCode;
+save.onclick = () => {
+  const link = document.createElement('a');
+  link.href = current.url;
+  link.download = 'image.' + current.type;
+  link.click();
+};
+copy.onclick = async () => {
+  const value = output.value;
+  try {
+    await navigator.clipboard.writeText(value);
+    if (value === output.value) message.textContent = 'コピーしました。';
+  } catch {
+    if (value !== output.value) return;
+    output.select();
+    message.textContent = '選択したコードを手動でコピーしてください。';
+  }
+};
+reset();
+</script>
+</body>
+</html>

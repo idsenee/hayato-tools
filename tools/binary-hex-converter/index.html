@@ -1,0 +1,179 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<title>2進数・16進数変換ツール｜ブラウザ完結・外部送信なし</title>
+<meta name="description" content="進数変換をブラウザ内だけで実行。入力データは外部送信されない。">
+<meta property="og:title" content="2進数・16進数変換ツール｜ブラウザ完結・外部送信なし">
+<meta property="og:type" content="website">
+<meta property="og:description" content="進数変換をブラウザ内だけで実行。入力データは外部送信されない。">
+<meta property="og:url" content="https://idsenee.github.io/hayato-tools/tools/binary-hex-converter/">
+<link rel="stylesheet" href="../../assets/common.css">
+<script type="application/ld+json">
+{"@context":"https://schema.org","@type":"WebApplication","name":"2進数・16進数変換","applicationCategory":"DeveloperApplication","operatingSystem":"Any","offers":{"@type":"Offer","price":0,"priceCurrency":"JPY"}}
+</script>
+<link rel="canonical" href="https://idsenee.github.io/hayato-tools/tools/binary-hex-converter/">
+<style>
+.fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+label{font-weight:600}
+input,select{display:block;width:100%;margin-top:4px;padding:10px;font:inherit;font-weight:400;color:inherit;background:var(--paper);border:1px solid var(--line);border-radius:10px;height:50px}
+.wide{grid-column:1/-1}
+#notice{color:var(--error);margin:12px 0}
+#results{margin-top:10px}
+.row{display:grid;grid-template-columns:8em minmax(0,1fr) auto;align-items:center;gap:8px;padding:10px 0;border-top:1px solid var(--line)}
+code{font:bold 1.1rem/1.5 monospace;color:var(--accent);word-break:break-all;user-select:all}
+.row span{color:var(--muted);font-size:.92rem}
+@media(max-width:560px){
+.row{grid-template-columns:1fr auto}
+code{grid-column:1;grid-row:2}
+button{grid-column:2;grid-row:1/3;padding:8px}
+}
+</style>
+</head>
+<body>
+<header><a href="../../">1日1ツール工房</a></header>
+<main>
+<h1>2進数・16進数変換</h1>
+<p>入力データは外部送信されません。処理はすべてあなたのブラウザ内で行われます。</p>
+<section class="card" aria-label="進数変換とビット演算">
+<div class="fields">
+<label>入力の進数<select id="base">
+<option value="2">2進数</option><option value="8">8進数</option>
+<option value="10" selected>10進数</option><option value="16">16進数</option>
+</select></label>
+<label>ビット幅<select id="width">
+<option value="8">8ビット</option><option value="16">16ビット</option>
+<option value="32" selected>32ビット</option><option value="64">64ビット</option>
+</select></label>
+<label class="wide">値 A<input id="a" placeholder="例：255" autocomplete="off" spellcheck="false"></label>
+<label class="wide">演算<select id="op">
+<option value="convert">変換のみ</option>
+<option value="and">AND（論理積）</option>
+<option value="or">OR（論理和）</option>
+<option value="xor">XOR（排他的論理和）</option>
+<option value="not">NOT（ビット反転）</option>
+<option value="left">左シフト</option>
+<option value="right">右シフト（論理）</option>
+<option value="signed">右シフト（算術）</option>
+</select></label>
+<label class="wide" hidden id="second"><span id="caption"></span><input id="b" autocomplete="off" spellcheck="false"></label>
+</div>
+<p id="notice" role="alert"></p>
+<h2>変換結果</h2>
+<div id="results" aria-live="polite"></div>
+<p id="status" role="status"></p>
+</section>
+<h2>使い方</h2>
+<ol>
+<li>入力の進数とビット幅を選び、値 A に整数を入力します。</li>
+<li>ビット演算をする場合は演算を選び、必要に応じて値 B またはシフト数を入力します。</li>
+<li>自動更新された結果を確認し、使いたい行の「コピー」を押します。</li>
+</ol>
+<h2>よくある質問</h2>
+<dl>
+<dt>16進数の FF はどう入力しますか？</dt>
+<dd>16進数を選び、FF または 0xFF と入力します。2進数の 0b、8進数の 0o も省略できます。</dd>
+<dt>符号付きの値が負になるのはなぜですか？</dt>
+<dd>符号付き欄では選択した幅のビット列を2の補数として読みます。例えば8ビットの FF は符号なしで255、符号付きで−1です。ほかの欄は符号なしで、先頭のゼロを省きます。</dd>
+<dt>シフトで空いた部分はどうなりますか？</dt>
+<dd>算術右シフトでは符号ビット、それ以外ではゼロで埋めます。幅を超えたビットは切り捨てます。</dd>
+</dl>
+<aside><!-- TODO: 有料版で複数行の一括変換に対応する。 -->
+<a href="#">有料版（準備中）</a> − 複数行の一括変換を予定しています。</aside>
+</main>
+<script>
+'use strict';
+const byId = id => document.getElementById(id);
+const base = byId('base'), width = byId('width'), op = byId('op');
+const a = byId('a'), b = byId('b');
+const prefixes = {2:'0b', 8:'0o', 10:'', 16:'0x'};
+const digits = {2:/^[01]+$/, 8:/^[0-7]+$/, 10:/^[0-9]+$/, 16:/^[a-f0-9]+$/};
+
+function parseValue(raw, radix, bits, label) {
+  const text = raw.trim().toLowerCase();
+  const prefix = prefixes[radix];
+  let part = text.replace(/^[+-]/, '');
+  if (part.startsWith(prefix)) part = part.slice(prefix.length);
+  if (!digits[radix].test(part)) throw Error(label + ' に' + radix + '進数の整数を入力してください。');
+  part = part.replace(/^0+/, '') || '0';
+  const limit = 1n << BigInt(bits);
+  const rangeError = '値の範囲は ' + (-limit / 2n) + ' ～ ' + (limit - 1n) + ' です（10進数）。';
+  if (part.length > bits) throw Error(rangeError);
+  const value = BigInt(prefix + part) * (text.startsWith('-') ? -1n : 1n);
+  if (value < -limit / 2n || value >= limit) throw Error(rangeError);
+  return BigInt.asUintN(bits, value);
+}
+
+function calculate(x, y, mode, bits) {
+  switch (mode) {
+    case 'and': return x & y;
+    case 'or': return x | y;
+    case 'xor': return x ^ y;
+    case 'not': return BigInt.asUintN(bits, ~x);
+    case 'left': return BigInt.asUintN(bits, x << y);
+    case 'right': return x >> y;
+    case 'signed': return BigInt.asUintN(bits, BigInt.asIntN(bits, x) >> y);
+    default: return x;
+  }
+}
+
+const rows = [2, 8, 10, 16, -10].map(radix => {
+  const row = document.createElement('div');
+  row.className = 'row';
+  const label = document.createElement('span');
+  label.textContent = radix < 0 ? '符号付き10進数' : radix + '進数';
+  const value = document.createElement('code');
+  const button = document.createElement('button');
+  button.textContent = 'コピー';
+  button.setAttribute('aria-label', label.textContent + 'をコピー');
+  button.onclick = async () => {
+    try {
+      await navigator.clipboard.writeText(value.textContent);
+      byId('status').textContent = label.textContent + 'をコピーしました。';
+    } catch {
+      byId('status').textContent = 'コピーできませんでした。結果を選択して手動でコピーしてください。';
+    }
+  };
+  row.append(label, value, button);
+  byId('results').append(row);
+  return {radix, value, button};
+});
+
+function update() {
+  const radix = Number(base.value), bits = Number(width.value);
+  const shift = ['left', 'right', 'signed'].includes(op.value);
+  const single = ['convert', 'not'].includes(op.value);
+  byId('second').hidden = single;
+  byId('caption').textContent = shift ? 'シフト数（10進数）' : '値 B（' + radix + '進数）';
+  a.placeholder = '例：' + (255).toString(radix).toUpperCase();
+  byId('notice').textContent = '';
+  byId('status').textContent = '';
+  let result;
+  try {
+    if (a.value.trim()) {
+      const x = parseValue(a.value, radix, bits, '値 A');
+      if (single) result = calculate(x, 0n, op.value, bits);
+      else if (b.value.trim()) {
+        if (shift && (!/^\d+$/.test(b.value.trim()) || Number(b.value) >= bits)) {
+          throw Error('シフト数は0～' + (bits - 1) + 'の整数で入力してください。');
+        }
+        const y = shift ? BigInt(Number(b.value)) : parseValue(b.value, radix, bits, '値 B');
+        result = calculate(x, y, op.value, bits);
+      }
+    }
+  } catch (error) {
+    byId('notice').textContent = error.message;
+  }
+  for (const {radix, value, button} of rows) {
+    button.disabled = result === undefined;
+    value.textContent = button.disabled ? '—' : radix < 0
+      ? BigInt.asIntN(bits, result).toString() : result.toString(radix).toUpperCase();
+  }
+}
+for (const field of [a, b, base, width, op]) field.addEventListener('input', update);
+update();
+</script>
+</body>
+</html>

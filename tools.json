@@ -820,6 +820,58 @@
       "free": true,
       "paidEdition": "planned",
       "updated": "2026-12-22"
+    },
+    {
+      "slug": "binary-hex-converter",
+      "name": "2進数・16進数変換",
+      "category": "開発",
+      "description": "進数変換をブラウザ内だけで実行。入力データは外部送信されない。",
+      "path": "tools/binary-hex-converter/",
+      "input": ["text/plain"],
+      "output": ["text/plain"],
+      "localOnly": true,
+      "free": true,
+      "paidEdition": "planned",
+      "updated": "2026-12-22"
+    },
+    {
+      "slug": "image-base64",
+      "name": "画像⇔Base64変換",
+      "category": "画像",
+      "description": "画像とBase64の相互変換をブラウザ内だけで実行。画像は外部送信されない。",
+      "path": "tools/image-base64/",
+      "input": ["text/plain"],
+      "output": ["text/plain"],
+      "localOnly": true,
+      "free": true,
+      "paidEdition": "planned",
+      "updated": "2026-12-22"
+    },
+    {
+      "slug": "reading-time-calculator",
+      "name": "読了時間・原稿用紙換算",
+      "category": "執筆",
+      "description": "読了時間の計算をブラウザ内だけで実行。入力データは外部送信されない。",
+      "path": "tools/reading-time-calculator/",
+      "input": ["text/plain"],
+      "output": ["text/plain"],
+      "localOnly": true,
+      "free": true,
+      "paidEdition": "planned",
+      "updated": "2026-12-22"
+    },
+    {
+      "slug": "electricity-cost-calculator",
+      "name": "電気代計算",
+      "category": "ユーティリティ",
+      "description": "電気代の計算をブラウザ内だけで実行。入力データは外部送信されない。",
+      "path": "tools/electricity-cost-calculator/",
+      "input": ["text/plain"],
+      "output": ["text/plain"],
+      "localOnly": true,
+      "free": true,
+      "paidEdition": "planned",
+      "updated": "2026-12-22"
     }
   ]
 }

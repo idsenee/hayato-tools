@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>BMI・標準体重計算｜ブラウザ完結・外部送信なし</title>
+<meta name="description" content="身長と体重から成人のBMI・標準体重・適正体重の範囲を無料で計算。入力データは外部送信されません。">
+<link rel="canonical" href="https://idsenee.github.io/hayato-tools/tools/bmi-calculator/">
+<meta property="og:title" content="BMI・標準体重計算｜ブラウザ完結・外部送信なし">
+<meta property="og:type" content="website">
+<meta property="og:description" content="身長と体重から成人のBMI・標準体重・適正体重の範囲を無料で計算。入力データは外部送信されません。">
+<meta property="og:url" content="https://idsenee.github.io/hayato-tools/tools/bmi-calculator/">
+<link rel="stylesheet" href="../../assets/common.css">
+<script type="application/ld+json">
+{"@context":"https://schema.org","@type":"WebApplication","name":"BMI・標準体重計算","url":"https://idsenee.github.io/hayato-tools/tools/bmi-calculator/","applicationCategory":"UtilitiesApplication","operatingSystem":"Any","offers":{"@type":"Offer","price":0,"priceCurrency":"JPY"}}
+</script>
+<style>
+.fields {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+label {font-weight:600}
+input {display:block;width:100%;margin:5px 0 16px;padding:10px;font:inherit;font-size:1.2rem;color:inherit;background:var(--paper);border:1px solid var(--line);border-radius:10px}
+.primary {width:100%}
+#error {color:var(--error)}
+#result {background:var(--wash);border-radius:12px;padding:16px;margin:16px 0;white-space:pre-line;font-variant-numeric:tabular-nums}
+#result::first-line {font-size:1.6rem;font-weight:bold;color:var(--accent)}
+#status {display:block}
+</style>
+</head>
+<body>
+<header><a href="../../">1日1ツール工房</a></header>
+<main>
+<h1>BMI・標準体重計算</h1>
+<p>成人向けの目安です。医療診断ではありません。</p>
+<form class="card" novalidate autocomplete="off">
+  <div class="fields">
+    <label>身長（cm）<input id="height" inputmode="decimal" placeholder="例 170" required></label>
+    <label>体重（kg）<input id="weight" inputmode="decimal" placeholder="例 65.5" required></label>
+  </div>
+  <p id="error" role="alert"></p>
+  <button class="primary" id="calculate" disabled>計算する</button>
+  <div id="result" role="status">BMI　—
+標準体重　—
+適正体重の範囲　—</div>
+  <button type="button" id="copy" disabled>結果をコピー</button>
+  <small id="status" role="status"></small>
+</form>
+<p>入力データは外部送信されません。処理はすべてあなたのブラウザ内で行われます。</p>
+<h2>使い方</h2>
+<ol>
+  <li>身長をcm、体重をkgで入力します。小数も使えます。</li>
+  <li>「計算する」を押して、BMIと体重の目安を確認します。</li>
+  <li>記録するときは「結果をコピー」を押し、メモに貼り付けます。</li>
+</ol>
+<h2>よくある質問</h2>
+<dl>
+  <dt>BMIはどう計算しますか？</dt>
+  <dd>体重（kg）を身長（m）の2乗で割ります。入力した身長はcmからmに自動で換算します。</dd>
+  <dt>標準体重と適正体重の範囲はどう違いますか？</dt>
+  <dd>標準体重はBMIが22になる体重です。適正体重の範囲はBMIが18.5以上25未満になる体重です。表示値は小数第1位に丸めた概算です。</dd>
+  <dt>子どもにも使えますか？</dt>
+  <dd>この計算は成人向けです。子どもには成長段階に応じた別の基準を使います。</dd>
+</dl>
+<aside>
+  <!-- TODO 有料版で体重とBMIの推移をグラフ表示する -->
+  <a href="#">有料版（準備中）</a>　体重とBMIの推移をグラフで確認できます。
+</aside>
+</main>
+<script>
+'use strict';
+const byId = id => document.getElementById(id);
+const height = byId('height');
+const weight = byId('weight');
+const calculate = byId('calculate');
+const copy = byId('copy');
+const result = byId('result');
+const emptyResult = result.textContent;
+const statusText = byId('status');
+const form = document.querySelector('form');
+
+function parseValue(text) {
+  const value = text.trim().normalize('NFKC');
+  return /^(?:\d+\.?\d*|\.\d+)$/.test(value) ? Number(value) : NaN;
+}
+
+function measure(cm, kg) {
+  const square = cm * cm / 10000;
+  return [kg / square, 22 * square, 18.5 * square, 25 * square];
+}
+
+function validate() {
+  result.textContent = emptyResult;
+  copy.disabled = true;
+  statusText.textContent = '';
+  const cm = parseValue(height.value);
+  const kg = parseValue(weight.value);
+  let error = '';
+  if (height.value.trim() && !(cm > 0 && cm < 1000)) {
+    error = '身長は0より大きく1000未満の数値をcmで入力してください。';
+  } else if (weight.value.trim() && !(kg > 0 && kg < 1000)) {
+    error = '体重は0より大きく1000未満の数値をkgで入力してください。';
+  }
+  const values = measure(cm, kg);
+  if (!error && cm && kg && !values.every(n => n >= 0.05 && n < 1e6)) {
+    error = '表示できる範囲を超えています。数値と単位を確認してください。';
+  }
+  byId('error').textContent = error;
+  calculate.disabled = !!error || !height.value.trim() || !weight.value.trim();
+  return values;
+}
+
+form.addEventListener('input', validate);
+form.addEventListener('submit', event => {
+  event.preventDefault();
+  const values = validate();
+  if (calculate.disabled) return;
+  const [bmi, standard, low, high] = values.map(n => n.toFixed(1));
+  result.textContent = `BMI　${bmi}
+標準体重　${standard} kg
+適正体重の範囲　約${low} kg以上～${high} kg未満`;
+  copy.disabled = false;
+});
+copy.addEventListener('click', async () => {
+  const text = result.textContent;
+  try {
+    await navigator.clipboard.writeText(text);
+    if (result.textContent === text) statusText.textContent = 'コピーしました。';
+  } catch {
+    if (result.textContent === text) statusText.textContent = 'コピーできませんでした。結果を選択して手動でコピーしてください。';
+  }
+});
+validate();
+</script>
+</body>
+</html>

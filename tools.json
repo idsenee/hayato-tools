@@ -872,6 +872,58 @@
       "free": true,
       "paidEdition": "planned",
       "updated": "2026-12-22"
+    },
+    {
+      "slug": "pdf-page-counter",
+      "name": "PDFページ数・情報確認",
+      "category": "PDF",
+      "description": "PDFのページ数と情報確認をブラウザ内だけで実行。ファイルは外部送信されない。",
+      "path": "tools/pdf-page-counter/",
+      "input": ["text/plain"],
+      "output": ["text/plain"],
+      "localOnly": true,
+      "free": true,
+      "paidEdition": "planned",
+      "updated": "2026-12-22"
+    },
+    {
+      "slug": "metronome",
+      "name": "メトロノーム",
+      "category": "ユーティリティ",
+      "description": "メトロノームをブラウザ内だけで実行。入力データは外部送信されない。",
+      "path": "tools/metronome/",
+      "input": ["text/plain"],
+      "output": ["text/plain"],
+      "localOnly": true,
+      "free": true,
+      "paidEdition": "planned",
+      "updated": "2026-12-22"
+    },
+    {
+      "slug": "bmi-calculator",
+      "name": "BMI・標準体重計算",
+      "category": "ユーティリティ",
+      "description": "BMIの計算をブラウザ内だけで実行。入力データは外部送信されない。",
+      "path": "tools/bmi-calculator/",
+      "input": ["text/plain"],
+      "output": ["text/plain"],
+      "localOnly": true,
+      "free": true,
+      "paidEdition": "planned",
+      "updated": "2026-12-22"
+    },
+    {
+      "slug": "text-extract-urls",
+      "name": "URL・メールアドレス抽出",
+      "category": "執筆",
+      "description": "テキストからURL抽出をブラウザ内だけで実行。入力データは外部送信されない。",
+      "path": "tools/text-extract-urls/",
+      "input": ["text/plain"],
+      "output": ["text/plain"],
+      "localOnly": true,
+      "free": true,
+      "paidEdition": "planned",
+      "updated": "2026-12-22"
     }
   ]
 }

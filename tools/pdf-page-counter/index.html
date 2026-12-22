@@ -1,0 +1,192 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>PDFページ数・情報確認｜ブラウザ完結・外部送信なし</title>
+<meta name="description" content="複数のPDFのページ数、サイズ、タイトル、作成日を一覧で確認し、合計を集計。外部送信なしでCSVを保存できます。">
+<link rel="canonical" href="https://idsenee.github.io/hayato-tools/tools/pdf-page-counter/">
+<meta property="og:title" content="PDFページ数・情報確認｜ブラウザ完結・外部送信なし">
+<meta property="og:type" content="website">
+<meta property="og:description" content="複数のPDFのページ数と文書情報をブラウザ内で確認。合計表示とCSV保存に対応。">
+<meta property="og:url" content="https://idsenee.github.io/hayato-tools/tools/pdf-page-counter/">
+<link rel="stylesheet" href="../../assets/common.css">
+<script type="application/ld+json">
+{"@context":"https://schema.org","@type":"WebApplication","name":"PDFページ数・情報確認","url":"https://idsenee.github.io/hayato-tools/tools/pdf-page-counter/","applicationCategory":"UtilitiesApplication","operatingSystem":"Any","offers":{"@type":"Offer","price":0,"priceCurrency":"JPY"}}
+</script>
+<style>
+.actions {display:flex; flex-wrap:wrap; gap:10px; margin-top:18px}
+#summary {display:block; margin:18px 0 8px; font-variant-numeric:tabular-nums}
+#error,.failed {color:var(--error)}
+table[hidden] {display:none}
+table {width:100%; border-collapse:collapse; table-layout:fixed; font-size:.9rem}
+th,td {padding:10px 5px; text-align:left; border-bottom:1px solid var(--line); vertical-align:top}
+th {background:var(--wash)}
+th:first-child {width:22%}
+th:nth-child(2) {width:12%}
+@media(max-width:680px) {
+  table,tbody,tr {display:block}
+  thead {display:none}
+  tr {margin-top:12px}
+  td {display:grid; grid-template-columns:6em minmax(0,1fr); gap:6px}
+  td::before {content:attr(data-label); color:var(--muted)}
+  td:first-child {background:var(--wash); font-weight:bold}
+  .actions button {width:100%}
+}
+</style>
+</head>
+<body>
+<header><a href="../../">1日1ツール工房</a></header>
+<main>
+<h1>PDFページ数・情報確認</h1>
+<p>入力データは外部送信されません。処理はすべてあなたのブラウザ内で行われます。</p>
+<section class="card" aria-label="PDFの集計">
+  <div class="drop">
+    <input type="file" accept=".pdf,application/pdf" multiple hidden id="files">
+    <button class="primary" id="choose" disabled>PDFを選択</button>
+    <small>複数選択可。選び直すと一覧が入れ替わります。</small>
+  </div>
+  <strong id="summary" role="status">合計 0件・0ページ・0 B</strong>
+  <div id="error" role="alert"></div>
+  <table aria-label="PDFごとの情報" hidden>
+    <thead><tr><th>ファイル名</th><th>ページ数</th><th>サイズ</th><th>タイトル</th><th>作成者</th><th>作成日 (UTC)</th></tr></thead>
+    <tbody></tbody>
+  </table>
+  <div class="actions">
+    <button id="save" class="primary" disabled>CSVダウンロード</button>
+    <button id="clear" disabled>全クリア</button>
+  </div>
+</section>
+<h2>使い方</h2>
+<ol>
+  <li>「PDFを選択」で確認したいPDFをまとめて選びます。</li>
+  <li>一覧で各ファイルの情報と合計ページ数を確認します。</li>
+  <li>「CSVダウンロード」で読み取れたPDFの一覧を保存します。</li>
+</ol>
+<h2>よくある質問</h2>
+<dl>
+  <dt>タイトルや作成日が「—」になるのはなぜですか？</dt>
+  <dd>PDFに情報が記録されていないか、読み取れない場合です。作成日は協定世界時（UTC）で表示します。</dd>
+  <dt>パスワード付きのPDFは集計できますか？</dt>
+  <dd>暗号化されたPDFや破損などで読み取れないファイルは、合計とCSVから除外します。</dd>
+  <dt>CSVのサイズは何単位ですか？</dt>
+  <dd>一覧では読みやすい単位に丸め、CSVには正確なバイト数を記録します。</dd>
+</dl>
+<aside><!-- TODO: 有料版の公開時にリンクを更新 -->
+<a href="#">有料版（準備中）</a> フォルダ別のページ数集計とレポート出力を予定しています。</aside>
+</main>
+<script src="../../assets/vendor/pdf-lib.min.js"></script>
+<script>
+'use strict';
+const byId = id => document.getElementById(id);
+const files = byId('files'), choose = byId('choose'), save = byId('save'), clear = byId('clear');
+const summary = byId('summary'), error = byId('error');
+const table = document.querySelector('table'), body = table.querySelector('tbody');
+const labels = Array.from(table.querySelectorAll('th'), th => th.textContent);
+const results = [];
+
+function formatSize(bytes) {
+  const units = ['B', 'KiB', 'MiB', 'GiB', 'TiB'];
+  let i = 0;
+  while (bytes >= 1024 && i < units.length - 1) {
+    bytes /= 1024;
+    i++;
+  }
+  return bytes.toLocaleString('ja-JP', {maximumFractionDigits: 2}) + ' ' + units[i];
+}
+
+function optional(read) {
+  try { return read() || ''; }
+  catch { return ''; }
+}
+
+async function inspect(file) {
+  const pdf = await PDFLib.PDFDocument.load(await file.arrayBuffer(), {updateMetadata:false});
+  const pages = pdf.getPageCount();
+  if (!pages) throw new Error('ページなし');
+  return [file.name, pages, file.size, optional(() => pdf.getTitle()),
+    optional(() => pdf.getAuthor()), optional(() => pdf.getCreationDate()?.toISOString().slice(0,10))];
+}
+
+function addRow(values, failed = false) {
+  const row = body.insertRow();
+  if (failed) row.className = 'failed';
+  values.forEach((value, i) => {
+    const cell = row.insertCell();
+    cell.dataset.label = labels[i];
+    cell.textContent = i === 2 ? formatSize(value) : value || '—';
+  });
+}
+
+function totals(rows) {
+  const pages = rows.reduce((n, row) => n + row[1], 0);
+  const size = rows.reduce((n, row) => n + row[2], 0);
+  return '合計 ' + rows.length + '件・' + pages + 'ページ・' + formatSize(size);
+}
+
+function reset() {
+  results.length = 0;
+  body.replaceChildren();
+  table.hidden = true;
+  error.textContent = '';
+  summary.textContent = totals(results);
+  save.disabled = clear.disabled = true;
+}
+
+choose.disabled = !window.PDFLib;
+if (choose.disabled) error.textContent = 'PDFライブラリを読み込めません。ページを再読み込みしてください。';
+choose.onclick = () => files.click();
+clear.onclick = reset;
+files.onchange = async () => {
+  const selected = Array.from(files.files);
+  files.value = '';
+  reset();
+  if (!selected.length) return;
+  choose.disabled = true;
+  for (const [index, file] of selected.entries()) {
+    summary.textContent = '確認中 ' + (index + 1) + ' / ' + selected.length + '件';
+    try {
+      const values = await inspect(file);
+      results.push(values);
+      addRow(values);
+    } catch {
+      addRow([file.name, '読取失敗', file.size, '', '', ''], true);
+    }
+  }
+  table.hidden = false;
+  summary.textContent = totals(results);
+  const failed = selected.length - results.length;
+  if (failed) error.textContent = failed + '件を読み取れないため合計とCSVから除外しました。暗号化や破損をご確認ください。';
+  choose.disabled = clear.disabled = false;
+  save.disabled = !results.length;
+};
+
+function csvCell(value) {
+  let text = String(value);
+  // 表計算ソフトでファイル名や文書情報が数式として実行されるのを防ぐ。
+  if (/^[\s\x00-\x1f]*[=+@-]/.test(text)) text = "'" + text;
+  return '"' + text.replaceAll('"', '""') + '"';
+}
+
+function makeCsv(rows) {
+  const header = [...labels];
+  header[2] = 'サイズ (バイト)';
+  return '\uFEFF' + [header, ...rows].map(row => row.map(csvCell).join(',')).join('\r\n');
+}
+
+save.onclick = () => {
+  if (!results.length) return;
+  try {
+    const link = document.createElement('a');
+    link.href = URL.createObjectURL(new Blob([makeCsv(results)], {type:'text/csv;charset=utf-8'}));
+    link.download = 'pdf-page-counts.csv';
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 10000);
+  } catch {
+    error.textContent = 'CSVを作成できませんでした。ファイル数を減らしてお試しください。';
+  }
+};
+</script>
+</body>
+</html>

@@ -1,0 +1,200 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>メトロノーム｜ブラウザ完結・外部送信なし</title>
+<meta name="description" content="タップや数値でテンポを設定。クリック音と光で拍を刻む無料メトロノーム。外部送信なし。">
+<link rel="canonical" href="https://idsenee.github.io/hayato-tools/tools/metronome/">
+<meta property="og:title" content="メトロノーム｜ブラウザ完結・外部送信なし">
+<meta property="og:type" content="website">
+<meta property="og:description" content="タップや数値でテンポを設定。クリック音と光で拍を刻む無料メトロノーム。外部送信なし。">
+<meta property="og:url" content="https://idsenee.github.io/hayato-tools/tools/metronome/">
+<link rel="stylesheet" href="../../assets/common.css">
+<script type="application/ld+json">
+{"@context":"https://schema.org","@type":"WebApplication","name":"メトロノーム","url":"https://idsenee.github.io/hayato-tools/tools/metronome/","applicationCategory":"UtilitiesApplication","operatingSystem":"Any","offers":{"@type":"Offer","price":0,"priceCurrency":"JPY"}}
+</script>
+<style>
+.controls {display:flex; align-items:center; justify-content:center; gap:16px; flex-wrap:wrap}
+input,select {font:inherit; border:1px solid var(--line); border-radius:10px; background:var(--paper); color:inherit; padding:8px}
+#bpm {width:3.4em; font:bold 2rem system-ui; text-align:center; color:var(--accent)}
+#slider {width:100%; margin:14px 0; accent-color:var(--accent)}
+#beats {display:flex; gap:8px; margin-bottom:20px}
+#beats span {flex:1; text-align:center; padding:10px 0; border-radius:10px; background:var(--wash); font-weight:bold}
+#beats .active {background:#474bd8; color:white}
+#beats .active:first-child {background:#087766}
+.actions {display:grid; grid-template-columns:1fr 1fr; gap:10px}
+#error {color:var(--error); margin-top:10px}
+#error:empty {display:none}
+</style>
+</head>
+<body>
+<header><a href="../../">1日1ツール工房</a></header>
+<main>
+<h1>メトロノーム</h1>
+<p>クリック音と光でリズムを確認。小節の最初の拍は高い音で鳴ります。</p>
+<div class="card">
+  <div id="beats" aria-hidden="true"></div>
+  <div class="controls">
+    <label><input id="bpm" type="number" inputmode="numeric" required min="30" max="240" value="120" aria-describedby="error"> BPM</label>
+    <label>拍子 <select id="meter"><option value="2">2/4</option><option value="3">3/4</option><option value="4" selected>4/4</option></select></label>
+  </div>
+  <input id="slider" aria-label="テンポ（BPM）" type="range" min="30" max="240" value="120">
+  <div class="actions">
+    <button id="tap">タップテンポ</button>
+    <button id="toggle" class="primary">▶ 開始</button>
+  </div>
+  <small id="hint" role="status">2回以上タップするとテンポを測れます。</small>
+  <p id="error" role="alert"></p>
+</div>
+<p>入力データは外部送信されません。処理はすべてあなたのブラウザ内で行われます。</p>
+<h2>使い方</h2>
+<ol>
+<li>30〜240の整数でBPMを入力するか、曲に合わせて「タップテンポ」を数回押します。</li>
+<li>拍子を選び、端末の音量を小さめにして「開始」を押します。</li>
+<li>光る数字と音に合わせて練習し、終わったら「停止」を押します。</li>
+</ol>
+<h2>よくある質問</h2>
+<dl>
+<dt>BPMとは何ですか？</dt><dd>1分間の拍数です。120 BPMなら、四分音符が1秒に2回鳴ります。</dd>
+<dt>タップをやり直すには？</dt><dd>3秒以上待ってからタップすると、新しく測り直せます。</dd>
+<dt>音が出ないときは？</dt><dd>端末とタブの消音設定、音量、イヤホンの接続先を確認してください。</dd>
+</dl>
+<aside class="card"><a href="#">有料版（準備中）</a>
+<!-- TODO: 有料版で曲ごとのテンポと拍子を保存できるようにする。 -->
+</aside>
+</main>
+<script>
+'use strict';
+const byId = id => document.getElementById(id);
+const bpm = byId('bpm'), slider = byId('slider'), meter = byId('meter');
+const beats = byId('beats'), toggle = byId('toggle'), error = byId('error');
+let audio, timer, nextTime, beat, running = false, generation = 0;
+const clicks = new Set();
+const taps = [];
+
+function drawMeter() {
+  beats.replaceChildren();
+  for (let i = 1; i <= Number(meter.value); i++) {
+    const mark = document.createElement('span');
+    mark.textContent = i;
+    beats.append(mark);
+  }
+}
+
+function stop() {
+  running = false;
+  generation++;
+  clearInterval(timer);
+  for (const click of clicks) {
+    clearTimeout(click.flash);
+    click.osc.disconnect();
+  }
+  clicks.clear();
+  drawMeter();
+  toggle.textContent = '▶ 開始';
+}
+
+function validate() {
+  const value = Number(bpm.value);
+  const valid = Number.isInteger(value) && value >= 30 && value <= 240;
+  if (!valid && running) stop();
+  toggle.disabled = !valid;
+  error.textContent = valid ? '' : 'BPMは30〜240の整数で入力してください。';
+  if (valid) slider.value = value;
+  return valid;
+}
+
+function scheduleClick(time, index) {
+  const osc = audio.createOscillator();
+  const gain = audio.createGain();
+  osc.frequency.value = index === 0 ? 1320 : 880;
+  gain.gain.setValueAtTime(0.22, time);
+  gain.gain.exponentialRampToValueAtTime(0.0001, time + 0.045);
+  osc.connect(gain);
+  gain.connect(audio.destination);
+  osc.start(time);
+  osc.stop(time + 0.05);
+  const click = {osc};
+  clicks.add(click);
+  click.flash = setTimeout(() => {
+    Array.from(beats.children).forEach((mark, i) => mark.classList.toggle('active', i === index));
+  }, (time - audio.currentTime) * 1000);
+  osc.onended = () => clicks.delete(click);
+}
+
+function fail() {
+  stop();
+  error.textContent = '音声を開始できません。Web Audio対応ブラウザで再度お試しください。';
+}
+
+function schedule() {
+  try {
+    // タブ復帰時に過去の拍をまとめて鳴らさない。
+    nextTime = Math.max(nextTime, audio.currentTime);
+    while (nextTime < audio.currentTime + 0.1) {
+      scheduleClick(nextTime, beat);
+      nextTime += 60 / Number(bpm.value);
+      beat = (beat + 1) % Number(meter.value);
+    }
+  } catch {
+    fail();
+  }
+}
+
+toggle.onclick = async () => {
+  if (running) return stop();
+  if (!validate()) return;
+  const id = ++generation;
+  running = true;
+  toggle.textContent = '■ 停止';
+  try {
+    audio ??= new (window.AudioContext || window.webkitAudioContext)();
+    await audio.resume();
+    if (id !== generation) return;
+    nextTime = audio.currentTime;
+    beat = 0;
+    timer = setInterval(schedule, 25);
+    schedule();
+  } catch {
+    if (id === generation) fail();
+  }
+};
+
+bpm.oninput = validate;
+slider.oninput = () => {
+  bpm.value = slider.value;
+  validate();
+};
+meter.onchange = () => {
+  for (const click of clicks) clearTimeout(click.flash);
+  beat = 0;
+  drawMeter();
+};
+byId('tap').onclick = () => {
+  const now = performance.now();
+  if (now - taps.at(-1) >= 3000) taps.length = 0;
+  taps.push(now);
+  if (taps.length > 6) taps.shift();
+  const hint = byId('hint');
+  if (taps.length === 1) {
+    hint.textContent = 'もう一度タップしてください。';
+    return;
+  }
+  const tempo = Math.round(60000 * (taps.length - 1) / (now - taps[0]));
+  if (tempo < 30 || tempo > 240) {
+    hint.textContent = '測定範囲は30〜240 BPMです。もう一度タップしてください。';
+    taps.splice(0, taps.length - 1);
+    return;
+  }
+  bpm.value = tempo;
+  validate();
+  hint.textContent = '測定結果 ' + tempo + ' BPM';
+};
+window.addEventListener('pagehide', stop);
+drawMeter();
+validate();
+</script>
+</body>
+</html>

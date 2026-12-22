@@ -1,0 +1,166 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>URL・メールアドレス抽出｜ブラウザ完結・外部送信なし</title>
+<meta name="description" content="文章からURL・メールアドレス・電話番号の候補を抽出し、重複を除いてコピーやCSV保存ができます。入力データは外部送信されません。">
+<link rel="canonical" href="https://idsenee.github.io/hayato-tools/tools/text-extract-urls/">
+<meta property="og:title" content="URL・メールアドレス抽出｜ブラウザ完結・外部送信なし">
+<meta property="og:type" content="website">
+<meta property="og:description" content="文章からURL・メールアドレス・電話番号の候補を抽出し、重複を除いてコピーやCSV保存ができます。入力データは外部送信されません。">
+<meta property="og:url" content="https://idsenee.github.io/hayato-tools/tools/text-extract-urls/">
+<link rel="stylesheet" href="../../assets/common.css">
+<script type="application/ld+json">
+{"@context":"https://schema.org","@type":"WebApplication","name":"URL・メールアドレス抽出","url":"https://idsenee.github.io/hayato-tools/tools/text-extract-urls/","applicationCategory":"UtilitiesApplication","operatingSystem":"Any","offers":{"@type":"Offer","price":0,"priceCurrency":"JPY"}}
+</script>
+<style>
+textarea {display:block;width:100%;resize:vertical;padding:12px;margin:8px 0 14px;background:var(--paper);color:inherit;border:1px solid var(--line);border-radius:10px;font:inherit}
+label {font-weight:bold}
+.actions {display:flex;gap:10px;flex-wrap:wrap}
+button {flex:1}
+.primary {flex:3}
+#summary {display:block;margin-top:20px;color:var(--accent)}
+#result {background:var(--wash)}
+#message {display:block;margin-top:8px}
+@media(max-width:480px) {
+  h1 {font-size:1.42rem}
+  .exports button {flex-basis:100%}
+}
+</style>
+</head>
+<body>
+<header><a href="../../">1日1ツール工房</a></header>
+<main>
+<h1>URL・メールアドレス抽出</h1>
+<p>文章からURL・メールアドレス・電話番号の候補を拾い、重複を除いて一覧にします。</p>
+<div class="card">
+  <label for="source">元のテキスト</label>
+  <textarea id="source" rows="5" spellcheck="false" autocomplete="off" placeholder="ここに文章を貼り付けてください。&#10;例　https://example.com/&#10;連絡先　info@example.com　03-1234-5678"></textarea>
+  <div class="actions">
+    <button id="extract" class="primary" disabled>抽出する</button>
+    <button id="clear" disabled>クリア</button>
+  </div>
+  <label id="summary" for="result" aria-live="polite">抽出結果</label>
+  <textarea id="result" rows="4" readonly spellcheck="false" placeholder="抽出した項目が1行ずつ表示されます。"></textarea>
+  <div class="actions exports">
+    <button id="copy" disabled>リストをコピー</button>
+    <button id="download" disabled>CSVダウンロード</button>
+  </div>
+  <small role="status" id="message"></small>
+</div>
+<p>入力データは外部送信されません。処理はすべてあなたのブラウザ内で行われます。</p>
+<h2>使い方</h2>
+<ol>
+  <li>「元のテキスト」に文章を貼り付けます。</li>
+  <li>「抽出する」を押して、候補の一覧を確認します。</li>
+  <li>リストをコピーするか、種類と値をCSVで保存します。</li>
+</ol>
+<h2>よくある質問</h2>
+<dl>
+  <dt>どんなURLやメールアドレスを抽出できますか？</dt>
+  <dd>http:// または https:// で始まるURLと、半角英数字を使った一般的なメールアドレスが対象です。</dd>
+  <dt>電話番号は正確に判定できますか？</dt>
+  <dd>0から始まる国内の10〜11桁の半角数字を、ハイフンや空白の有無にかかわらず拾います。会員番号なども含まれるため、利用前にご確認ください。</dd>
+  <dt>重複はどう扱いますか？</dt>
+  <dd>完全に一致する文字列は最初の1件だけ残します。大文字と小文字、ハイフンの有無は区別します。</dd>
+</dl>
+<aside>
+  <!-- TODO 有料版で複数ファイルからの一括抽出に対応する -->
+  <a href="#">有料版（準備中）</a>　複数ファイルからの一括抽出を予定しています。
+</aside>
+</main>
+<script>
+'use strict';
+
+function extractItems(text) {
+  const pattern = /(?<url>https?:\/\/[^\s<>"'「」『』【】（）、。！？：，；]+)|(?<email>[\w.%+-]{1,64}@[\w.-]+\.[a-z]{2,}\b)|(?<phone>(?<!\d)(?:0\d{9,10}|0\d{1,4}[- 　]\d{1,4}[- 　]\d{3,4})(?!\d))/gi;
+  const items = new Map();
+  for (const {groups: {url, email, phone}} of text.matchAll(pattern)) {
+    if (url) {
+      let value = url.replace(/[.,!?;:]+$/, '');
+      if (value.endsWith(')') && !value.includes('(')) value = value.slice(0, -1);
+      try { new URL(value); } catch { continue; }
+      items.set(value, 'URL');
+    } else if (email) {
+      items.set(email, 'メールアドレス');
+    } else {
+      const digits = phone.replace(/\D/g, '').length;
+      if (digits === 10 || digits === 11) items.set(phone, '電話番号');
+    }
+  }
+  return items;
+}
+
+function toCsv(items) {
+  const rows = ['種類,値'];
+  for (const [value, type] of items) {
+    const safe = value.replace(/^[=+@-]/, "'$&").replaceAll('"', '""');
+    rows.push(type + ',"' + safe + '"');
+  }
+  return '\uFEFF' + rows.join('\r\n');
+}
+
+const byId = id => document.getElementById(id);
+const source = byId('source');
+const result = byId('result');
+const message = byId('message');
+const copy = byId('copy');
+const download = byId('download');
+let items = new Map();
+
+function resetResults() {
+  items.clear();
+  result.value = '';
+  message.textContent = '';
+  byId('summary').textContent = '抽出結果';
+  byId('extract').disabled = !source.value.trim();
+  byId('clear').disabled = !source.value;
+  copy.disabled = download.disabled = true;
+}
+
+source.oninput = resetResults;
+byId('clear').onclick = () => {
+  source.value = '';
+  resetResults();
+  source.focus();
+};
+byId('extract').onclick = () => {
+  resetResults();
+  try {
+    items = extractItems(source.value);
+    result.value = [...items.keys()].join('\n');
+    byId('summary').textContent = '抽出結果　' + items.size + '件';
+    copy.disabled = download.disabled = !items.size;
+    if (!items.size) message.textContent = '候補が見つかりません。入力形式をご確認ください。';
+  } catch {
+    message.textContent = '抽出できませんでした。文章を短くしてお試しください。';
+  }
+};
+copy.onclick = async () => {
+  try {
+    await navigator.clipboard.writeText(result.value);
+    message.textContent = 'リストをコピーしました。';
+  } catch {
+    result.select();
+    message.textContent = '自動コピーできませんでした。選択した結果を手動でコピーしてください。';
+  }
+};
+download.onclick = () => {
+  try {
+    const file = new Blob([toCsv(items)], {type:'text/csv;charset=utf-8'});
+    const link = document.createElement('a');
+    link.href = URL.createObjectURL(file);
+    link.download = 'contacts.csv';
+    setTimeout(() => URL.revokeObjectURL(link.href), 10000);
+    link.click();
+    message.textContent = 'CSVの保存を開始しました。';
+  } catch {
+    message.textContent = 'CSVを保存できませんでした。リストのコピーをお試しください。';
+  }
+};
+resetResults();
+</script>
+</body>
+</html>

@@ -1,0 +1,218 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'self' 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Markdown表ジェネレータ｜ブラウザ完結・外部送信なし</title>
+<meta name="description" content="Markdown表の生成をブラウザ内だけで実行。入力データは外部送信されない。">
+<meta property="og:title" content="Markdown表ジェネレータ｜ブラウザ完結・外部送信なし">
+<meta property="og:type" content="website">
+<meta property="og:description" content="Markdown表の生成をブラウザ内だけで実行。入力データは外部送信されない。">
+<meta property="og:url" content="https://idsenee.github.io/hayato-tools/tools/markdown-table-generator/">
+<link rel="stylesheet" href="../../assets/common.css">
+<script type="application/ld+json">
+{"@context":"https://schema.org","@type":"WebApplication","name":"Markdown表ジェネレータ","applicationCategory":"UtilitiesApplication","operatingSystem":"Any","offers":{"@type":"Offer","price":0,"priceCurrency":"JPY"}}
+</script>
+<style>
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:12px 0}
+textarea,input,select{font:inherit;background:var(--paper);color:inherit;border:1px solid var(--line);border-radius:7px;padding:6px}
+input{width:5em}
+textarea{width:100%;display:block;margin:10px 0;resize:vertical}
+.scroll{overflow:auto;max-height:25rem}
+table{border-collapse:collapse;width:100%}
+td,th{border:1px solid var(--line);padding:5px 9px;white-space:pre-wrap}
+th,#grid tr:nth-child(2){background:var(--wash)}
+#grid td{padding:3px}
+td textarea{min-width:8em;margin:0}
+select{width:100%}
+#result{font-family:monospace}
+[role=alert]{color:var(--error)}
+</style>
+</head>
+<body>
+<header><a href="../../">1日1ツール工房</a></header>
+<main>
+<h1>Markdown表ジェネレータ</h1>
+<p>入力データは外部送信されません。処理はすべてあなたのブラウザ内で行われます。</p>
+<section class="card">
+<h2>表の編集</h2>
+<details>
+<summary>CSV・TSVから取り込む</summary>
+<textarea id="source" rows="4" aria-label="貼り付けデータ" placeholder="品名,数量&#10;りんご,3"></textarea>
+<div class="row">
+<select id="format" aria-label="区切り形式">
+<option value="auto">自動判定</option><option value="csv">CSV（カンマ）</option><option value="tsv">TSV（タブ）</option>
+</select>
+<button id="load" disabled>表を置き換える</button>
+</div>
+<p role="alert" id="error"></p>
+</details>
+<div class="row">
+<label>行数 <input id="rows" type="number" min="1" max="100" value="4"></label>
+<label>列数 <input id="cols" type="number" min="1" max="30" value="3"></label>
+<button id="resize">反映</button>
+</div>
+<small>見出しを含めて最大100行・30列。縮小すると範囲外のセルは消えます。</small>
+<p role="alert" id="warning"></p>
+<div class="scroll"><table id="grid" aria-label="入力グリッド"></table></div>
+</section>
+<section class="card">
+<h2>Markdown</h2>
+<textarea id="result" rows="6" readonly aria-label="Markdown出力" placeholder="表に入力すると自動で生成されます"></textarea>
+<button class="primary" id="copy" disabled>Markdownをコピー</button>
+<span role="status" id="status"></span>
+</section>
+<h2>プレビュー</h2>
+<div class="scroll"><table id="preview" aria-label="プレビュー"></table></div>
+<h2>使い方</h2>
+<ol>
+<li>行数と列数を指定して「反映」を押すか、CSV・TSVを貼り付けて表を置き換えます。</li>
+<li>先頭行に見出しを入力し、各列の上部で配置を選びます。</li>
+<li>プレビューで配置を確認し、Markdownをコピーします。</li>
+</ol>
+<h2>よくある質問</h2>
+<dl>
+<dt>表計算ソフトから取り込めますか？</dt><dd>セル範囲をコピーし、TSVを選んで取り込めます。</dd>
+<dt>セル内の改行や縦棒はどうなりますか？</dt><dd>改行は &lt;br&gt; に変換し、縦棒はバックスラッシュでエスケープします。</dd>
+<dt>プレビューと貼り付け先の表示は同じですか？</dt><dd>ここでは入力文字と配置を確認できます。太字などのMarkdown記法やHTMLの表示は貼り付け先によって異なります。</dd>
+</dl>
+<aside><a href="#">有料版（準備中）</a><!-- TODO: 複数のCSVを一括でMarkdown表に変換する機能を追加 --></aside>
+</main>
+<script>
+'use strict';
+function parse(text, sep) {
+  text = text.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n');
+  if (!text.trim()) throw Error('データを入力してください。');
+  const data = [[]];
+  let value = '', quoted = false, closed = false;
+  for (let i = 0; i <= text.length; i++) {
+    const ch = text[i];
+    if (quoted) {
+      if (ch === undefined) throw Error('引用符が閉じていません。');
+      if (ch !== '"') value += ch;
+      else if (text[i+1] === '"') { value += '"'; i++; }
+      else { quoted = false; closed = true; }
+    } else if (ch === sep || ch === '\n' || ch === undefined) {
+      const row = data[data.length-1];
+      if (row.length >= 30 || data.length > 100) throw Error('100行・30列以内にしてください。');
+      row.push(value);
+      value = '';
+      closed = false;
+      if (ch === '\n') {
+        if (i === text.length-1) break;
+        data.push([]);
+      }
+    } else if (closed) throw Error('引用符の後の文字や区切り形式を確認してください。');
+    else if (ch === '"' && !value) quoted = true;
+    else value += ch;
+  }
+  return data;
+}
+
+const markers = {left: ':---', center: ':---:', right: '---:'};
+function markdown(data, align) {
+  if (!data.some(row => row.some(v => v.trim()))) return '';
+  const line = cells => '| ' + cells.join(' | ') + ' |';
+  const lines = data.map(row => line(row.map(v =>
+    v.replace(/[\\|]/g, '\\$&').replace(/\n/g, '<br>'))));
+  lines.splice(1, 0, line(align.map(a => markers[a])));
+  return lines.join('\n');
+}
+
+const byId = id => document.getElementById(id);
+const grid = byId('grid'), source = byId('source'), result = byId('result');
+const rows = byId('rows'), cols = byId('cols'), copy = byId('copy');
+let fields, selectors;
+const values = () => fields.map(row => row.map(field => field.value));
+
+function render() {
+  const data = values(), align = selectors.map(s => s.value);
+  result.value = markdown(data, align);
+  copy.disabled = !result.value;
+  byId('status').textContent = '';
+  const preview = byId('preview');
+  preview.replaceChildren();
+  data.forEach((row, i) => {
+    const tr = preview.insertRow();
+    row.forEach((value, j) => {
+      const cell = document.createElement(i ? 'td' : 'th');
+      cell.textContent = value;
+      cell.style.textAlign = align[j];
+      tr.append(cell);
+    });
+  });
+}
+
+function build(height, width, data = [], previous = []) {
+  rows.value = height;
+  cols.value = width;
+  byId('warning').textContent = '';
+  grid.replaceChildren();
+  const top = grid.insertRow();
+  selectors = Array.from({length: width}, (_, j) => {
+    const select = document.createElement('select');
+    select.setAttribute('aria-label', (j+1)+'列目の配置');
+    select.add(new Option('左寄せ','left'));
+    select.add(new Option('中央','center'));
+    select.add(new Option('右寄せ','right'));
+    select.value = previous[j]?.value || 'left';
+    top.insertCell().append(select);
+    return select;
+  });
+  fields = Array.from({length: height}, (_, i) => {
+    const tr = grid.insertRow();
+    return selectors.map((_, j) => {
+      const field = document.createElement('textarea');
+      field.rows = 1;
+      field.placeholder = i ? '' : '見出し '+(j+1);
+      field.setAttribute('aria-label', (i+1)+'行 '+(j+1)+'列');
+      field.value = data[i]?.[j] ?? '';
+      tr.insertCell().append(field);
+      return field;
+    });
+  });
+  render();
+}
+
+grid.oninput = render;
+rows.oninput = cols.oninput = () => {
+  byId('resize').disabled = !rows.value || !cols.value;
+};
+byId('resize').onclick = () => {
+  if (!rows.checkValidity() || !cols.checkValidity()) {
+    byId('warning').textContent = '行数は1〜100、列数は1〜30の整数で指定してください。';
+    return;
+  }
+  build(+rows.value, +cols.value, values(), selectors);
+};
+source.oninput = () => {
+  byId('load').disabled = !source.value.trim();
+  byId('error').textContent = '';
+};
+byId('load').onclick = () => {
+  const format = byId('format').value;
+  const tab = format === 'tsv' || (format === 'auto' && source.value.includes('\t'));
+  try {
+    const data = parse(source.value, tab ? '\t' : ',');
+    build(data.length, Math.max(...data.map(row => row.length)), data);
+    byId('resize').disabled = false;
+    byId('error').textContent = '';
+  } catch (error) {
+    byId('error').textContent = error.message;
+  }
+};
+copy.onclick = async () => {
+  try {
+    await navigator.clipboard.writeText(result.value);
+    byId('status').textContent = 'コピーしました。';
+  } catch {
+    result.focus();
+    result.select();
+    byId('status').textContent = '選択した出力を手動でコピーしてください。';
+  }
+};
+build(+rows.value, +cols.value);
+</script>
+</body>
+</html>

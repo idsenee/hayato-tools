@@ -1,0 +1,157 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>UUID・ハッシュ生成ツール｜ブラウザ完結・外部送信なし</title>
+<meta name="description" content="UUIDとハッシュ値の生成をブラウザ内だけで実行。入力データは外部送信されない。">
+<meta property="og:title" content="UUID・ハッシュ生成ツール｜ブラウザ完結・外部送信なし">
+<meta property="og:type" content="website">
+<meta property="og:description" content="UUIDとハッシュ値の生成をブラウザ内だけで実行。入力データは外部送信されない。">
+<meta property="og:url" content="https://idsenee.github.io/hayato-tools/tools/uuid-hash-generator/">
+<link rel="stylesheet" href="../../assets/common.css">
+<script type="application/ld+json">
+{"@context":"https://schema.org","@type":"WebApplication","name":"UUID・ハッシュ生成ツール","applicationCategory":"UtilitiesApplication","operatingSystem":"Any","offers":{"@type":"Offer","price":0,"priceCurrency":"JPY"}}
+</script>
+<style>
+label {display:block;font-weight:600;margin-bottom:14px}
+input,select,textarea {display:block;width:100%;min-width:0;margin-top:4px;padding:10px;border:1px solid var(--line);border-radius:10px;background:var(--paper);color:inherit;font:inherit}
+textarea {resize:vertical;font:15px/1.6 monospace}
+#result {background:var(--wash)}
+.actions {display:flex;gap:8px;flex-wrap:wrap}
+#message {display:block;margin:10px 0;color:var(--muted)}
+[hidden] {display:none}
+</style>
+</head>
+<body>
+<header><a href="../../">1日1ツール工房</a></header>
+<main>
+<h1>UUID・ハッシュ生成</h1>
+<p>入力データは外部送信されません。処理はすべてあなたのブラウザ内で行われます。</p>
+<section class="card" aria-label="生成ツール">
+<div id="settings">
+<label>処理を選択
+<select id="mode">
+<option value="uuid">UUID v4 の一括生成</option>
+<option value="text">テキストのハッシュ計算</option>
+<option value="file">ファイルのハッシュ計算</option>
+</select></label>
+<label id="uuidPanel">生成個数（1〜1,000）
+<input id="count" type="number" min="1" max="1000" value="1" required></label>
+<label id="textPanel" hidden>テキスト（UTF-8）
+<textarea id="source" rows="4" placeholder="ここに入力"></textarea></label>
+<label id="filePanel" hidden>ファイル
+<input type="file" id="file">
+<small>ファイル全体をメモリに読み込みます。大きなファイルは処理できない場合があります。</small></label>
+<label id="algorithmPanel" hidden>ハッシュ関数
+<select id="algorithm">
+<option>SHA-1</option><option selected>SHA-256</option><option>SHA-384</option><option>SHA-512</option>
+</select></label>
+</div>
+<button class="primary" id="run">UUIDを生成</button>
+<span role="status" id="message"></span>
+<label>結果<textarea readonly id="result" rows="4" placeholder="生成結果がここに表示されます"></textarea></label>
+<div class="actions">
+<button id="copy" disabled>コピー</button>
+<button id="save" disabled>ダウンロード（.txt）</button>
+</div>
+</section>
+<h2>使い方</h2>
+<ol>
+<li>UUID、テキスト、ファイルのいずれかを選びます。</li>
+<li>個数を指定して生成します。ハッシュの場合はデータとハッシュ関数を選んで計算します。</li>
+<li>結果をコピーするか、テキストファイルとして保存します。</li>
+</ol>
+<h2>よくある質問</h2>
+<dl>
+<dt>UUIDはどの形式ですか？</dt><dd>ランダムなバージョン4のUUIDを1行に1個ずつ表示します。</dd>
+<dt>空白や改行は計算に含まれますか？</dt><dd>はい。テキスト欄の改行はLFとして扱います。元のバイト列を保つにはファイルを選んでください。</dd>
+<dt>ファイル名を変えると結果は変わりますか？</dt><dd>内容が同じなら、同じハッシュ関数での結果は変わりません。</dd>
+</dl>
+<aside><!-- TODO: 有料版で複数ファイルの一括照合に対応 -->
+<a href="#">有料版（準備中）</a> 複数ファイルの一括照合を予定しています。</aside>
+</main>
+<script>
+'use strict';
+const byId = id => document.getElementById(id);
+const mode = byId('mode'), count = byId('count'), source = byId('source');
+const file = byId('file'), algorithm = byId('algorithm'), run = byId('run');
+const result = byId('result'), message = byId('message');
+const copy = byId('copy'), save = byId('save');
+let revision = 0;
+
+function refresh() {
+  revision++;
+  const uuid = mode.value === 'uuid';
+  for (const type of ['uuid','text','file']) {
+    byId(type + 'Panel').hidden = mode.value !== type;
+  }
+  byId('algorithmPanel').hidden = uuid;
+  run.textContent = uuid ? 'UUIDを生成' : 'ハッシュを計算';
+  run.disabled = uuid ? !count.validity.valid :
+    mode.value === 'text' ? !source.value : !file.files.length;
+  message.textContent = uuid && run.disabled ? '1〜1,000の整数を入力してください。' : '';
+  result.value = '';
+  copy.disabled = save.disabled = true;
+}
+
+async function digest(bytes, name) {
+  const buffer = await crypto.subtle.digest(name, bytes);
+  return Array.from(new Uint8Array(buffer), b => b.toString(16).padStart(2,'0')).join('');
+}
+
+byId('settings').oninput = refresh;
+run.onclick = async () => {
+  if (run.disabled) return;
+  refresh();
+  const current = revision;
+  run.disabled = true;
+  message.textContent = '処理中…';
+  try {
+    let value;
+    if (mode.value === 'uuid') {
+      value = Array.from({length: count.valueAsNumber}, () => crypto.randomUUID()).join('\n');
+    } else {
+      const name = algorithm.value;
+      const bytes = mode.value === 'file' ? await file.files[0].arrayBuffer()
+        : new TextEncoder().encode(source.value);
+      if (current !== revision) return;
+      value = await digest(bytes, name);
+    }
+    if (current !== revision) return;
+    result.value = value;
+    copy.disabled = save.disabled = false;
+    message.textContent = '完了しました。';
+  } catch {
+    if (current === revision) message.textContent = '処理できませんでした。HTTPS対応の最新ブラウザで入力内容やファイルサイズをご確認ください。';
+  } finally {
+    if (current === revision) run.disabled = false;
+  }
+};
+copy.onclick = async () => {
+  const current = revision;
+  try {
+    await navigator.clipboard.writeText(result.value);
+    if (current === revision) message.textContent = 'コピーしました。';
+  } catch {
+    if (current !== revision) return;
+    result.select();
+    message.textContent = '自動コピーできません。選択した結果を手動でコピーしてください。';
+  }
+};
+save.onclick = () => {
+  try {
+    const link = document.createElement('a');
+    link.download = (mode.value === 'uuid' ? 'uuid' : algorithm.value) + '.txt';
+    link.href = URL.createObjectURL(new Blob([result.value], {type:'text/plain;charset=utf-8'}));
+    setTimeout(() => URL.revokeObjectURL(link.href), 30000);
+    link.click();
+  } catch {
+    message.textContent = '保存できませんでした。結果をコピーしてください。';
+  }
+};
+refresh();
+</script>
+</body>
+</html>

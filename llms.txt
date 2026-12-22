@@ -29,6 +29,10 @@
 - [画像をPDFに変換](tools/image-to-pdf/): 画像をPDFへブラウザ内だけで変換。画像は外部送信されない。
 - [英字ケース・全角半角変換](tools/text-case-converter/): 英字ケースや全角半角の変換をブラウザ内だけで実行。入力データは外部送信されない。
 - [ポモドーロ・集中タイマー](tools/pomodoro-timer/): ポモドーロタイマーをブラウザ内だけで実行。入力データは外部送信されない。
+- [Markdown表ジェネレータ](tools/markdown-table-generator/): Markdown表の生成をブラウザ内だけで実行。入力データは外部送信されない。
+- [UUID・ハッシュ生成](tools/uuid-hash-generator/): UUIDとハッシュ値の生成をブラウザ内だけで実行。入力データは外部送信されない。
+- [PDFテキスト抽出](tools/pdf-text-extractor/): PDFからテキスト抽出をブラウザ内だけで実行。ファイルは外部送信されない。
+- [営業日計算](tools/business-days-calculator/): 営業日の計算をブラウザ内だけで実行。入力データは外部送信されない。
 
 ## Machine-readable index
 - [tools.json](tools.json)

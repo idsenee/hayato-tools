@@ -1,0 +1,199 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>営業日計算ツール｜ブラウザ完結・外部送信なし</title>
+<meta name="description" content="営業日の計算をブラウザ内だけで実行。入力データは外部送信されない。">
+<meta property="og:title" content="営業日計算ツール｜ブラウザ完結・外部送信なし">
+<meta property="og:type" content="website">
+<meta property="og:description" content="営業日の計算をブラウザ内だけで実行。入力データは外部送信されない。">
+<meta property="og:url" content="https://idsenee.github.io/hayato-tools/tools/business-days-calculator/">
+<link rel="stylesheet" href="../../assets/common.css">
+<script type="application/ld+json">
+{"@context":"https://schema.org","@type":"WebApplication","name":"営業日計算ツール","applicationCategory":"UtilitiesApplication","operatingSystem":"Any","offers":{"@type":"Offer","price":0,"priceCurrency":"JPY"}}
+</script>
+<style>
+.fields {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(220px,100%),1fr));gap:14px;margin:16px 0}
+[hidden] {display:none}
+label {display:block;min-width:0;font-weight:600}
+input,select {display:block;width:100%;min-width:0;font:inherit;color:inherit;background:var(--paper);border:1px solid var(--line);border-radius:10px;padding:10px;margin-top:5px}
+output {display:block;background:var(--wash);padding:16px;border-radius:12px;margin:16px 0;font-size:1.15rem;font-weight:bold;white-space:pre-line}
+#error {color:var(--error)}
+.nav {display:flex;align-items:center;justify-content:space-between}
+#grid {display:grid;grid-template-columns:repeat(7,1fr);gap:3px;text-align:center;margin:10px 0}
+#grid span {padding:5px 0;border-radius:8px}
+.heading {color:var(--muted);font-size:.85rem}
+.off {color:var(--error)}
+.included {background:var(--wash);color:var(--accent);font-weight:bold}
+.target {outline:2px solid var(--accent);outline-offset:-2px}
+#rule {font-size:.9rem}
+#error:not(:empty) {margin-bottom:10px}
+</style>
+</head>
+<body>
+<header><a href="../../">1日1ツール工房</a></header>
+<main>
+<h1>営業日計算</h1>
+<p>入力データは外部送信されません。処理はすべてあなたのブラウザ内で行われます。</p>
+<section class="card" aria-label="計算">
+<label>計算の種類<select id="mode">
+<option value="1">N営業日後の日付</option>
+<option value="-1">N営業日前の日付</option>
+<option value="range">2日付間の営業日数</option>
+</select></label>
+<div class="fields">
+<label>開始日<input type="date" id="start" min="0001-01-01" max="9999-12-31" required></label>
+<label>営業日数<input type="number" id="amount" min="0" max="3652058" value="5" required></label>
+<label hidden>終了日<input type="date" id="end" min="0001-01-01" max="9999-12-31" required></label>
+</div>
+<p id="rule"></p>
+<p><small>土日と日本の祝休日を除外します。祝休日は2026年・2027年分のみ内蔵し、2025年以前と2028年以降は土日のみ除外します。</small></p>
+<div id="error" role="alert"></div>
+<button class="primary" id="run" disabled>計算する</button>
+<button id="copy" disabled>結果をコピー</button>
+<span id="status" role="status"></span>
+<output hidden id="result"></output>
+<div hidden id="calendar">
+<div class="nav">
+<button id="prev" aria-label="前の月">‹</button>
+<strong id="month" aria-live="polite"></strong>
+<button id="next" aria-label="次の月">›</button>
+</div>
+<div id="grid"></div>
+<small>赤字は土日・祝休日、背景色は対象期間の営業日、枠は結果日または終了日です。</small>
+</div>
+</section>
+<h2>使い方</h2>
+<ol>
+<li>計算の種類を選び、開始日を入力します。</li>
+<li>営業日数または終了日を入力し、「計算する」を押します。</li>
+<li>カレンダーで日付を確認し、必要に応じて結果をコピーします。</li>
+</ol>
+<h2>よくある質問</h2>
+<dl>
+<dt>開始日は数えますか？</dt>
+<dd>前後の計算では開始日を除き、0営業日なら休日でも開始日を返します。期間の集計では開始日と終了日の両方を含めます。</dd>
+<dt>振替休日も除外されますか？</dt>
+<dd>2026年と2027年は、内閣府が公表した振替休日と祝日に挟まれた休日も除きます。</dd>
+<dt>年末年始やお盆の休業日は反映されますか？</dt>
+<dd>会社独自の休業日は反映されません。勤務先のカレンダーと照らし合わせてください。</dd>
+</dl>
+<aside><!-- TODO: 有料版では会社独自の休業日を登録できるようにする。 -->
+<a href="#">有料版（準備中）</a>　独自の休業日を登録できる機能を予定しています。</aside>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+const DAY = 86400000;
+// UTCの通算日で計算し、夏時間による日付のずれを防ぐ。
+const day = iso => Date.parse(iso) / DAY;
+const date = n => new Date(n * DAY);
+const iso = n => date(n).toISOString().slice(0, 10);
+const MIN = day('0001-01-01'), MAX = day('9999-12-31');
+// 内閣府「国民の祝日について」振替休日・国民の休日を含む
+const holidays = new Set([
+  ...'01-01 01-12 02-11 02-23 03-20 04-29 05-03 05-04 05-05 05-06 07-20 08-11 09-21 09-22 09-23 10-12 11-03 11-23'.split(' ').map(d => day('2026-' + d)),
+  ...'01-01 01-11 02-11 02-23 03-21 03-22 04-29 05-03 05-04 05-05 07-19 08-11 09-20 09-23 10-11 11-03 11-23'.split(' ').map(d => day('2027-' + d))
+]);
+const weekday = n => ((n + 4) % 7 + 7) % 7;
+const working = n => weekday(n) % 6 !== 0 && !holidays.has(n);
+
+function shift(start, count, direction) {
+  let n = start;
+  while (count > 0) {
+    n += direction;
+    if (n < MIN || n > MAX) throw Error('計算結果が西暦1〜9999年の範囲を超えます。');
+    if (working(n)) count--;
+  }
+  return n;
+}
+
+function total(start, end) {
+  if (end < start) throw Error('終了日は開始日以降にしてください。');
+  let count = 0;
+  for (let n = start; n <= end; n++) if (working(n)) count++;
+  return count;
+}
+
+let first, last, target, month;
+function render(n) {
+  month = n - date(n).getUTCDate() + 1;
+  const d = date(month);
+  $('month').textContent = d.getUTCFullYear() + '年' + (d.getUTCMonth()+1) + '月';
+  $('prev').disabled = month === MIN;
+  $('grid').replaceChildren();
+  function cell(text) {
+    const el = document.createElement('span');
+    el.textContent = text;
+    $('grid').append(el);
+    return el;
+  }
+  for (const w of '日月火水木金土') cell(w).className = 'heading';
+  for (let i = 0; i < weekday(month); i++) cell('');
+  let i = month;
+  while (date(i).getUTCMonth() === d.getUTCMonth()) {
+    const el = cell(i - month + 1);
+    if (!working(i)) el.className = 'off';
+    else if (first <= i && i <= last) el.className = 'included';
+    if (i === target) el.classList.add('target');
+    i++;
+  }
+  $('next').disabled = i > MAX;
+  $('next').onclick = () => render(i);
+}
+$('prev').onclick = () => render(month - 1);
+
+const mode = $('mode'), start = $('start'), end = $('end'), amount = $('amount');
+function refresh() {
+  const range = mode.value === 'range';
+  amount.parentElement.hidden = range;
+  end.parentElement.hidden = !range;
+  $('rule').textContent = range ? '開始日と終了日を含めます。' : '開始日は数えず、0営業日なら開始日を返します。';
+  $('result').hidden = $('calendar').hidden = $('copy').disabled = true;
+  $('status').textContent = '';
+  const fields = [start, range ? end : amount];
+  const invalid = fields.find(f => !f.validity.valid && (f.value || f.validity.badInput));
+  $('error').textContent = !invalid ? '' : invalid === amount ?
+    '営業日数は0〜3652058の整数で入力してください。' : '西暦1〜9999年の正しい日付を入力してください。';
+  $('run').disabled = fields.some(f => !f.validity.valid);
+}
+for (const input of [mode,start,end,amount]) input.oninput = refresh;
+refresh();
+
+$('run').onclick = () => {
+  refresh();
+  if ($('run').disabled) return;
+  try {
+    const a = day(start.value);
+    const range = mode.value === 'range';
+    const dir = Number(mode.value);
+    target = range ? day(end.value) : shift(a, amount.valueAsNumber, dir);
+    let result = range ? total(a, target) + '営業日' :
+      iso(target) + '（' + '日月火水木金土'[weekday(target)] + '）';
+    first = Math.min(a, target);
+    last = Math.max(a, target);
+    if (first < day('2026-01-01') || last > day('2027-12-31'))
+      result += '\n※ 2026〜2027年以外は土日のみ除外しています。';
+    if (!range) {
+      if (dir === 1) first++;
+      else last--;
+    }
+    render(target);
+    $('result').textContent = result;
+    $('result').hidden = $('calendar').hidden = $('copy').disabled = false;
+  } catch (error) {
+    $('error').textContent = error.message;
+  }
+};
+$('copy').onclick = async () => {
+  try {
+    await navigator.clipboard.writeText($('result').textContent);
+    $('status').textContent = 'コピーしました。';
+  } catch {
+    $('status').textContent = '結果を選択して手動でコピーしてください。';
+  }
+};
+</script>
+</body>
+</html>

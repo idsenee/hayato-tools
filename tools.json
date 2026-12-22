@@ -352,6 +352,58 @@
       "free": true,
       "paidEdition": "planned",
       "updated": "2026-12-22"
+    },
+    {
+      "slug": "markdown-table-generator",
+      "name": "Markdown表ジェネレータ",
+      "category": "執筆",
+      "description": "Markdown表の生成をブラウザ内だけで実行。入力データは外部送信されない。",
+      "path": "tools/markdown-table-generator/",
+      "input": ["text/plain"],
+      "output": ["text/plain"],
+      "localOnly": true,
+      "free": true,
+      "paidEdition": "planned",
+      "updated": "2026-12-22"
+    },
+    {
+      "slug": "uuid-hash-generator",
+      "name": "UUID・ハッシュ生成",
+      "category": "開発",
+      "description": "UUIDとハッシュ値の生成をブラウザ内だけで実行。入力データは外部送信されない。",
+      "path": "tools/uuid-hash-generator/",
+      "input": ["text/plain"],
+      "output": ["text/plain"],
+      "localOnly": true,
+      "free": true,
+      "paidEdition": "planned",
+      "updated": "2026-12-22"
+    },
+    {
+      "slug": "pdf-text-extractor",
+      "name": "PDFテキスト抽出",
+      "category": "PDF",
+      "description": "PDFからテキスト抽出をブラウザ内だけで実行。ファイルは外部送信されない。",
+      "path": "tools/pdf-text-extractor/",
+      "input": ["text/plain"],
+      "output": ["text/plain"],
+      "localOnly": true,
+      "free": true,
+      "paidEdition": "planned",
+      "updated": "2026-12-22"
+    },
+    {
+      "slug": "business-days-calculator",
+      "name": "営業日計算",
+      "category": "ユーティリティ",
+      "description": "営業日の計算をブラウザ内だけで実行。入力データは外部送信されない。",
+      "path": "tools/business-days-calculator/",
+      "input": ["text/plain"],
+      "output": ["text/plain"],
+      "localOnly": true,
+      "free": true,
+      "paidEdition": "planned",
+      "updated": "2026-12-22"
     }
   ]
 }

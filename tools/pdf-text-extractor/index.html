@@ -1,0 +1,240 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>PDFテキスト抽出ツール｜ブラウザ完結・外部送信なし</title>
+<meta name="description" content="PDFからテキスト抽出をブラウザ内だけで実行。ファイルは外部送信されない。">
+<meta property="og:title" content="PDFテキスト抽出ツール｜ブラウザ完結・外部送信なし">
+<meta property="og:type" content="website">
+<meta property="og:description" content="PDFからテキスト抽出をブラウザ内だけで実行。ファイルは外部送信されない。">
+<link rel="canonical" href="https://idsenee.github.io/hayato-tools/tools/pdf-text-extractor/">
+<meta property="og:url" content="https://idsenee.github.io/hayato-tools/tools/pdf-text-extractor/">
+<link rel="stylesheet" href="../../assets/common.css">
+<script type="application/ld+json">
+{"@context":"https://schema.org","@type":"WebApplication","name":"PDFテキスト抽出ツール","applicationCategory":"UtilitiesApplication","operatingSystem":"Any","offers":{"@type":"Offer","price":0,"priceCurrency":"JPY"}}
+</script>
+<style>
+input,select,textarea {font:inherit;max-width:100%;color:inherit}
+select,textarea {background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:8px}
+textarea {display:block;width:100%;margin:12px 0;resize:vertical}
+.actions {display:flex;gap:8px;flex-wrap:wrap}
+output {display:block;margin:12px 0}
+</style>
+</head>
+<body>
+<header><a href="../../">1日1ツール工房</a></header>
+<main>
+<h1>PDFテキスト抽出</h1>
+<p>入力データは外部送信されません。処理はすべてあなたのブラウザ内で行われます。</p>
+<section class="card" aria-label="テキスト抽出">
+<label for="file">PDFを選択</label><br>
+<input type="file" id="file" accept=".pdf,application/pdf">
+<output id="message" aria-live="polite">文字情報を含むPDFを選んでください。</output>
+<label for="range">表示・保存する範囲</label>
+<select id="range" disabled><option>全ページ結合</option></select>
+<textarea id="result" aria-label="抽出テキスト" rows="9" readonly placeholder="ここに抽出結果が表示されます"></textarea>
+<div class="actions">
+<button class="primary" id="copy" disabled>コピー</button>
+<button id="save" disabled>TXTダウンロード</button>
+</div>
+</section>
+<h2>使い方</h2>
+<ol>
+<li>端末からPDFを1つ選びます。</li>
+<li>全ページ結合またはページ番号を選び、原文と見比べます。</li>
+<li>表示したテキストをコピーするか、UTF-8のTXTで保存します。</li>
+</ol>
+<h2>よくある質問</h2>
+<dl>
+<dt>スキャンした資料も読めますか？</dt>
+<dd>画像だけのページには対応していません。事前にOCRで文字情報を追加してください。</dd>
+<dt>文字が抜けたり順序が変わったりするのはなぜですか？</dt>
+<dd>簡易抽出のため、通常の英数字と基本的なToUnicode対応表を持つ文字が対象です。特殊なフォント、フォーム内の文字、画像が埋め込まれた一部のページでは欠落や文字化けが起こります。段組みや改行、空白は正確に再現できません。</dd>
+<dt>パスワード付きPDFは使えますか？</dt>
+<dd>暗号化されたPDFには対応していません。保護されていないPDFを選んでください。</dd>
+</dl>
+<aside><!-- TODO: 有料版で複数PDFの一括抽出に対応 -->
+<a href="#">有料版（準備中）</a> · 複数PDFの一括抽出を予定しています。</aside>
+</main>
+<script src="../../assets/vendor/pdf-lib.min.js"></script>
+<script>
+'use strict';
+const {PDFDocument, PDFName, PDFArray, PDFString, PDFHexString, decodePDFRawStream} = PDFLib;
+const lookup = (dict, key) => dict?.lookup(PDFName.of(key));
+function decoded(stream) {
+  const bytes = decodePDFRawStream(stream).decode();
+  let raw = '';
+  for (let i=0; i<bytes.length; i+=8192) raw += String.fromCharCode(...bytes.subarray(i,i+8192));
+  return raw;
+}
+
+// ToUnicode の単独コードと連続範囲を UTF-16BE として読む。
+function fontDecoder(font) {
+  const cmap = lookup(font,'ToUnicode');
+  if (!cmap) {
+    if (!font || String(lookup(font,'Subtype')) === '/Type0') return () => '';
+    const win = String(lookup(font,'Encoding')) === '/WinAnsiEncoding';
+    return bytes => win ? new TextDecoder('windows-1252').decode(bytes)
+                        : Array.from(bytes,b => b<128 ? String.fromCharCode(b) : '�').join('');
+  }
+  const map = new Map();
+  const utf = new TextDecoder('utf-16be');
+  let budget = 100000;
+  for (const block of decoded(cmap).matchAll(/beginbf(char|range)\b([\s\S]*?)endbf\1/g)) {
+    const tokens = block[2].replace(/%[^\r\n]*/g,'').match(/<[\da-f]+>|\[|\]/gi) || [];
+    let i=0;
+    const hex = () => tokens[i++].slice(1,-1).toUpperCase();
+    while (i<tokens.length) {
+      const key = hex();
+      const start = parseInt(key,16);
+      const end = block[1]==='range' ? parseInt(hex(),16) : start;
+      const list = tokens[i]==='[';
+      if (list) i++;
+      const base = list ? '' : hex();
+      if (key.length>8 || end<start) throw Error();
+      for (let n=start; n<=end; n++) {
+        if (--budget<0) throw Error();
+        const value = list ? hex() : n===start ? base :
+          (BigInt('0x'+base)+BigInt(n-start)).toString(16).padStart(base.length,'0');
+        map.set(n.toString(16).padStart(key.length,'0').toUpperCase(),utf.decode(PDFHexString.of(value).asBytes()));
+      }
+      if (list) i++;
+    }
+  }
+  const widths = [...new Set([...map.keys()].map(k=>k.length))].sort((a,b)=>b-a);
+  return bytes => {
+    const hex = Array.from(bytes,b=>b.toString(16).padStart(2,'0')).join('').toUpperCase();
+    let out='';
+    for (let i=0; i<hex.length;) {
+      const width = widths.find(w=>i+w<=hex.length && map.has(hex.slice(i,i+w)));
+      out += width ? map.get(hex.slice(i,i+width)) : '�';
+      i += width || widths.at(-1) || 2;
+    }
+    return out;
+  };
+}
+
+// 括弧の入れ子とエスケープを保持し、文字列と演算子を分ける。
+function* tokenize(raw) {
+  const pattern = /%[^\r\n]*|<<|>>|<[\da-f\s]*>|\(|\/?[^\s<>()[\]{}%/]+|\S/gi;
+  let match;
+  while ((match=pattern.exec(raw))) {
+    const token=match[0];
+    if (token.startsWith('%')) continue;
+    if (token==='(') {
+      const start=pattern.lastIndex;
+      let i=start, depth=1;
+      while (depth && i<raw.length) {
+        const c=raw[i++];
+        if (c==='\\') i++;
+        else if (c==='(') depth++;
+        else if (c===')') depth--;
+      }
+      if (depth) throw Error();
+      pattern.lastIndex=i;
+      yield PDFString.of(raw.slice(start,i-1)).asBytes();
+    } else if (token.startsWith('<') && token!=='<<') {
+      yield PDFHexString.of(token.slice(1,-1).replace(/\s/g,'')).asBytes();
+    } else yield token;
+  }
+}
+
+function pageText(page) {
+  const contents=page.node.Contents();
+  if (!contents) return '';
+  const streams=contents instanceof PDFArray ?
+    Array.from({length:contents.size()},(_,i)=>contents.lookup(i)) : [contents];
+  const fonts=lookup(page.node.Resources(),'Font');
+  const cache=new Map();
+  let lastY, active=false, decode=()=>'', text='', args=[];
+  const newline=()=>{ if (text && !text.endsWith('\n')) text+='\n'; };
+  for (const token of tokenize(streams.map(decoded).join('\n'))) {
+    if (token==='BI') throw Error();
+    if (token==='BT') active=true;
+    if (!active) continue;
+    if (typeof token!=='string' || token.startsWith('/') || Number.isFinite(Number(token))) {
+      args.push(token);
+      continue;
+    }
+    if (token==='[' || token===']') continue;
+    if (token==='Tf') {
+      const name=args.at(-2).slice(1);
+      if (!cache.has(name)) cache.set(name,fontDecoder(lookup(fonts,name)));
+      decode=cache.get(name);
+    }
+    if (['ET','T*',"'",'"'].includes(token) ||
+        (['Td','TD'].includes(token) && Number(args.at(-1))) ||
+        (token==='Tm' && Number(args.at(-1))!==lastY)) newline();
+    if (token==='Tm') lastY=Number(args.at(-1));
+    if (['Tj','TJ',"'",'"'].includes(token)) {
+      for (const arg of args) {
+        if (typeof arg!=='string') text+=decode(arg);
+        else if (token==='TJ' && Number(arg)<=-200) text+=' ';
+      }
+    }
+    if (token==='ET') active=false;
+    args=[];
+  }
+  return text.replace(/\0/g,'').trim();
+}
+
+const byId=id=>document.getElementById(id);
+const file=byId('file'), range=byId('range'), result=byId('result');
+const message=byId('message'), copy=byId('copy'), save=byId('save');
+let pages=[], failed=0;
+function display() {
+  const index=range.selectedIndex;
+  result.value=index ? pages[index-1] : pages.join('\n\n').trim();
+  copy.disabled=save.disabled=!result.value.trim();
+  message.textContent=(copy.disabled ? '抽出できる文字がありません。' : pages.length+'ページ中、文字を抽出できたページは'+pages.filter(Boolean).length+'件です。')+
+    (failed ? ' 読み取れないページが'+failed+'件あります。' : '');
+}
+range.onchange=display;
+file.onchange=async()=>{
+  const pdf=file.files[0];
+  pages=[];
+  failed=0;
+  range.length=1;
+  range.selectedIndex=0;
+  range.disabled=true;
+  display();
+  if (!pdf) return;
+  file.disabled=true;
+  message.textContent='抽出中…';
+  try {
+    const doc=await PDFDocument.load(await pdf.arrayBuffer(),{updateMetadata:false});
+    for (const page of doc.getPages()) {
+      try { pages.push(pageText(page)); }
+      catch { failed++; pages.push(''); }
+      range.add(new Option(pages.length+'ページ'+(pages.at(-1)?'':'（文字なし）')));
+    }
+    range.disabled=!pages.length;
+    display();
+  } catch {
+    message.textContent='PDFを開けません。形式・破損・暗号化の有無を確認してください。';
+  } finally {
+    file.disabled=false;
+    if (!pages.length) file.value='';
+  }
+};
+copy.onclick=async()=>{
+  try {
+    await navigator.clipboard.writeText(result.value);
+    message.textContent='コピーしました。';
+  } catch {
+    result.select();
+    message.textContent='選択した文字を手動でコピーしてください。';
+  }
+};
+save.onclick=()=>{
+  const link=document.createElement('a');
+  link.href=URL.createObjectURL(new Blob([result.value],{type:'text/plain;charset=utf-8'}));
+  link.download=range.selectedIndex ? 'page-'+range.selectedIndex+'.txt' : 'all-pages.txt';
+  link.click();
+  setTimeout(()=>URL.revokeObjectURL(link.href),10000);
+};
+</script>
+</body>
+</html>

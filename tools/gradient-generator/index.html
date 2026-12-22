@@ -1,0 +1,212 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>CSSグラデーション生成｜ブラウザ完結・外部送信なし</title>
+<meta name="description" content="CSSグラデーション生成をブラウザ内だけで実行。入力データは外部送信されない。">
+<meta property="og:title" content="CSSグラデーション生成｜ブラウザ完結・外部送信なし">
+<meta property="og:type" content="website">
+<meta property="og:description" content="CSSグラデーション生成をブラウザ内だけで実行。入力データは外部送信されない。">
+<meta property="og:url" content="https://idsenee.github.io/hayato-tools/tools/gradient-generator/">
+<link rel="stylesheet" href="../../assets/common.css">
+<script type="application/ld+json">
+{"@context":"https://schema.org","@type":"WebApplication","name":"CSSグラデーション生成","applicationCategory":"DeveloperApplication","operatingSystem":"Any","offers":{"@type":"Offer","price":0,"priceCurrency":"JPY"}}
+</script>
+<link rel="canonical" href="https://idsenee.github.io/hayato-tools/tools/gradient-generator/">
+<style>
+h1{font-size:clamp(1.45rem,6vw,2.25rem)}
+.card{display:grid;gap:16px;grid-template-columns:minmax(0,1fr)}
+.card h2{font-size:1rem}
+.row,.stop{display:flex;align-items:center;gap:8px}
+.row{justify-content:space-between;flex-wrap:wrap}
+button{padding:6px 12px;font-size:.9rem}
+#preview{height:clamp(175px,32vw,260px);border-radius:12px;padding:12px;text-align:right}
+#preview button,dialog button{background:#11182dcc;color:white;border-color:#ffffff55}
+dialog{position:fixed;inset:0;margin:0;width:100%;height:100%;max-width:none;max-height:none;border:none;text-align:right}
+body:has(dialog[open]){overflow:hidden}
+#presets{display:grid;grid-template-columns:repeat(6,1fr);gap:10px}
+#presets button{padding:0;border:none;color:inherit;font-size:.82rem}
+#presets span{display:block;height:44px;border-radius:9px;margin-bottom:4px}
+input,textarea{font:inherit;color:inherit;background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:6px;min-width:0}
+input[type=color]{width:44px;height:40px;padding:2px;cursor:pointer}
+input[type=number]{width:4.7em}
+input[type=range]{flex:1;accent-color:var(--accent);padding:0;margin:0}
+select{font:inherit;padding:6px;border-radius:8px;color:inherit;background:var(--paper);border:1px solid var(--line)}
+.stop{margin-top:8px;font-variant-numeric:tabular-nums}
+.stop button{padding:6px}
+textarea{width:100%;resize:vertical;font:14px/1.6 monospace;padding:12px}
+#status{color:var(--accent);font-size:.9rem}
+#status:empty{display:none}
+#status.error{color:var(--error)}
+@media(max-width:550px){
+ #presets{grid-template-columns:repeat(3,1fr)}
+ .stop{display:grid;grid-template-columns:44px 1fr auto auto auto}
+ .stop input[type=range]{grid-row:2;grid-column:1/-1;width:100%;height:28px}
+ .stop+.stop{border-top:1px solid var(--line);padding-top:10px}
+}
+</style>
+</head>
+<body>
+<header><a href="../../">1日1ツール工房</a></header>
+<main>
+<h1>CSSグラデーション生成</h1>
+<p>入力データは外部送信されません。処理はすべてあなたのブラウザ内で行われます。</p>
+<section class="card" aria-label="グラデーション編集">
+<div id="preview"><button id="expand">⛶ 全画面表示</button></div>
+<dialog id="large" aria-label="全画面プレビュー"><button id="close">閉じる ×</button></dialog>
+<div class="row">
+<label>種類 <select id="type"><option value="linear">線形</option><option value="radial">放射</option></select></label>
+<label>角度 <input id="angle" type="number" min="0" max="360" value="135"> °</label>
+</div>
+<div>
+<div class="row"><h2>色ストップ</h2><button id="add">＋ 色を追加</button></div>
+<div id="stops"></div>
+</div>
+<div class="row"><h2><label for="css">生成したCSS</label></h2><button class="primary" id="copy">CSSをコピー</button></div>
+<textarea id="css" readonly rows="4" spellcheck="false"></textarea>
+<p id="status" role="status"></p>
+<h2>プリセット</h2>
+<div id="presets"></div>
+</section>
+<h2>使い方</h2>
+<ol>
+<li>プリセットを選び、線形なら角度を指定します。</li>
+<li>色の四角を押して色を選び、スライダーか数値で位置を調整します。</li>
+<li>全画面表示で配色を確認し、「CSSをコピー」で取得した宣言をスタイルに貼り付けます。</li>
+</ol>
+<h2>よくある質問</h2>
+<dl>
+<dt>角度の基準はどこですか？</dt><dd>線形では0°が上向き、90°が右向きです。放射では中心から円形に広がるため角度は使いません。</dd>
+<dt>色の境界をくっきりさせるには？</dt><dd>隣り合う2色を同じ位置に設定すると、その位置で色が切り替わります。</dd>
+<dt>コピーできない場合は？</dt><dd>生成したCSS欄の文字をすべて選択し、ブラウザのコピー機能を使ってください。</dd>
+</dl>
+<aside><!-- TODO: 有料版ではプリセットの保存と一括書き出しに対応する。 -->
+<a href="#">有料版（準備中）</a> 自作プリセットの保存と一括書き出しを予定しています。</aside>
+</main>
+<template id="stop">
+<div class="stop">
+<input type="color"><code></code>
+<input type="range" min="0" max="100">
+<input type="number" min="0" max="100"><span>%</span>
+<button>削除</button>
+</div>
+</template>
+<script>
+'use strict';
+const presets = [
+  ['夕映え','linear',135,['#4934bc','#e75492','#ffcc78']],
+  ['深海','radial',0,['#50ead6','#1764ab','#101c49']],
+  ['若葉','linear',110,['#075e54','#80cf85','#f5fbad']],
+  ['薄明','linear',180,['#8985ed','#efb8e1','#ffe7c8']],
+  ['琥珀','radial',0,['#fff4aa','#ff9948','#ad2035']],
+  ['夜空','linear',45,['#10152c','#413ca3','#83adff']]
+];
+function integer(value,max) {
+  if (String(value).trim()==='' || !Number.isInteger(Number(value)) || value<0 || value>max)
+    throw new Error('0〜'+max+'の整数を入力してください。');
+  return Number(value);
+}
+function gradient(type,angle,stops) {
+  if (stops.length<2) throw new Error('色を2つ以上指定してください。');
+  const start = type==='linear' ? 'linear-gradient('+integer(angle,360)+'deg' : 'radial-gradient(circle';
+  const colors = stops.map(([color,pos])=>{
+    if (!/^#[0-9a-f]{6}$/i.test(color)) throw new Error('色を選び直してください。');
+    return [color,integer(pos,100)];
+  });
+  colors.sort((a,b)=>a[1]-b[1]);
+  return start+', '+colors.map(([color,pos])=>color+' '+pos+'%').join(', ')+')';
+}
+function midpoint(positions) {
+  const points=[0,...positions,100].sort((a,b)=>a-b);
+  let width=0, pos=0;
+  for(let i=1;i<points.length;i++){
+    const gap=points[i]-points[i-1];
+    if(gap>width){
+      width=gap;
+      pos=points[i-1]+Math.round(gap/2);
+    }
+  }
+  return pos;
+}
+const $=id=>document.getElementById(id);
+const rows=$('stops'), angle=$('angle'), type=$('type'), css=$('css');
+function message(text,error=false){
+  $('status').textContent=text;
+  $('status').classList.toggle('error',error);
+}
+function update(){
+  angle.disabled=type.value==='radial';
+  let value='';
+  try{
+    const stops=Array.from(rows.children,row=>[row.querySelector('input').value,row.querySelector('[type=number]').value]);
+    value=gradient(type.value,angle.value,stops);
+    message('');
+  }catch(error){
+    message(error.message,true);
+  }
+  $('preview').style.background=$('large').style.background=value;
+  css.value=value ? 'background: '+value+';' : '';
+  $('copy').disabled=$('expand').disabled=$('add').disabled=!value;
+  Array.from(rows.children).forEach((row,index)=>{
+    const controls=row.querySelectorAll('input,button');
+    ['色','位置スライダー','位置（%）','削除'].forEach((label,i)=>{
+      controls[i].setAttribute('aria-label','色ストップ'+(index+1)+' '+label);
+    });
+    controls[3].disabled=rows.childElementCount<=2;
+  });
+}
+function appendStop(color,pos){
+  const row=$('stop').content.firstElementChild.cloneNode(true);
+  const [picker,range,number]=row.querySelectorAll('input');
+  const hex=row.querySelector('code');
+  picker.value=hex.textContent=color;
+  range.value=number.value=pos;
+  row.oninput=event=>{
+    if(event.target===range) number.value=range.value;
+    if(event.target===number && number.value && number.validity.valid) range.value=number.value;
+    hex.textContent=picker.value;
+    update();
+  };
+  row.querySelector('button').onclick=()=>{row.remove();update();};
+  rows.append(row);
+}
+type.onchange=angle.oninput=update;
+$('add').onclick=()=>{
+  const positions=Array.from(rows.querySelectorAll('[type=number]'),input=>Number(input.value));
+  appendStop('#ffffff',midpoint(positions));
+  update();
+};
+presets.forEach(([name,kind,deg,colors],index)=>{
+  const stops=colors.map((color,i)=>[color,100*i/(colors.length-1)]);
+  const button=document.createElement('button');
+  const sample=document.createElement('span');
+  sample.style.background=gradient(kind,deg,stops);
+  button.append(sample,name);
+  button.onclick=()=>{
+    type.value=kind;
+    angle.value=deg;
+    rows.replaceChildren();
+    stops.forEach(stop=>appendStop(...stop));
+    update();
+  };
+  $('presets').append(button);
+  if(index===0) button.click();
+});
+$('expand').onclick=()=>$('large').showModal();
+$('close').onclick=()=>$('large').close();
+$('copy').onclick=async()=>{
+  const text=css.value;
+  try{
+    await navigator.clipboard.writeText(text);
+    if(text===css.value) message('CSSをコピーしました。');
+  }catch{
+    if(text!==css.value) return;
+    css.select();
+    message('コピーできませんでした。選択したCSSを手動でコピーしてください。',true);
+  }
+};
+</script>
+</body>
+</html>

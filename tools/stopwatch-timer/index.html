@@ -1,0 +1,241 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>ストップウォッチ・タイマー｜ブラウザ完結・外部送信なし</title>
+<meta name="description" content="ストップウォッチとタイマーをブラウザ内だけで実行。入力データは外部送信されない。">
+<meta property="og:title" content="ストップウォッチ・タイマー｜ブラウザ完結・外部送信なし">
+<meta property="og:type" content="website">
+<meta property="og:description" content="ストップウォッチとタイマーをブラウザ内だけで実行。入力データは外部送信されない。">
+<meta property="og:url" content="https://idsenee.github.io/hayato-tools/tools/stopwatch-timer/">
+<link rel="stylesheet" href="../../assets/common.css">
+<script type="application/ld+json">
+{"@context":"https://schema.org","@type":"WebApplication","name":"ストップウォッチ・タイマー","applicationCategory":"UtilitiesApplication","operatingSystem":"Any","offers":{"@type":"Offer","price":0,"priceCurrency":"JPY"}}
+</script>
+<style>
+h1 {font-size:clamp(1.3rem,5.7vw,2.25rem)}
+.card {text-align:center}
+.card h2 {font-size:1.05rem;text-align:left}
+.clock {font:600 clamp(1.85rem,8.8vw,4rem)/1.6 ui-monospace,monospace;white-space:nowrap}
+.clock span {font-size:.68em;color:var(--accent)}
+.row {display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:8px}
+.row button {padding:8px 10px}
+.actions button {flex:1;min-width:0;padding:10px 3px}
+.settings {margin:14px 0}
+input {font:inherit;font-variant-numeric:tabular-nums;color:inherit;background:var(--bg);
+  border:1px solid var(--line);border-radius:9px;padding:8px;width:5em;text-align:center;margin-right:5px}
+#presets button {font-size:.9rem;background:var(--wash);border-color:transparent}
+#message {color:var(--error)}
+#laps {max-height:15rem;overflow:auto;margin-top:16px}
+table {width:100%;font-size:clamp(.75rem,3.4vw,.95rem);font-variant-numeric:tabular-nums;border-collapse:collapse}
+th,td {padding:5px 0;border-bottom:1px solid var(--line)}
+thead {background:var(--wash)}
+@media(max-width:420px){.row button {font-size:.88rem}}
+</style>
+</head>
+<body>
+<header><a href="../../">1日1ツール工房</a></header>
+<main>
+<h1>ストップウォッチ・タイマー</h1>
+<p>入力データは外部送信されません。処理はすべてあなたのブラウザ内で行われます。</p>
+<section class="card">
+<h2>ストップウォッチ</h2>
+<div class="clock" role="timer"><b id="elapsed">00:00:00</b><span id="fraction">.00</span></div>
+<div class="row actions">
+<button class="primary" id="watch">開始</button>
+<button id="lap" disabled>ラップ</button>
+<button id="clear" disabled>リセット</button>
+</div>
+<div id="laps" hidden>
+<table><thead><tr><th>ラップ</th><th>区間</th><th>累計</th></tr></thead><tbody id="records"></tbody></table>
+</div>
+</section>
+<section class="card">
+<h2>タイマー</h2>
+<div class="row settings">
+<label><input id="minutes" inputmode="numeric" value="5">分</label>
+<label><input id="seconds" inputmode="numeric" value="0">秒</label>
+</div>
+<div class="row" id="presets">
+<button value="1">1分</button><button value="3">3分</button><button value="5">5分</button>
+<button value="10">10分</button><button value="25">25分</button>
+</div>
+<div class="clock" role="timer" id="remaining">00:05:00</div>
+<div class="row actions">
+<button class="primary" id="timer">開始</button>
+<button id="reset" disabled>リセット</button>
+</div>
+<p id="message" role="status"></p>
+<small id="sound">終了時に音が鳴ります。</small>
+</section>
+<h2>使い方</h2>
+<ol>
+<li>経過時間を測るにはストップウォッチを使います。カウントダウンするにはタイマーで分・秒を入力するか、プリセットを選びます。</li>
+<li>「開始」を押します。ストップウォッチでは「ラップ」で区間と累計を記録できます。</li>
+<li>途中で止めるには「一時停止」を押します。タイマーは残り時間がゼロになると音と表示で知らせます。</li>
+</ol>
+<h2>よくある質問</h2>
+<dl>
+<dt>秒だけ指定できますか？</dt><dd>はい。分に「0」、秒に「1」から「59」を入力してください。</dd>
+<dt>別のタブでも終了音は鳴りますか？</dt><dd>タブのタイトルで残り時間を確認できますが、端末の消音設定やブラウザのバックグラウンド制限により、音が鳴らない場合や通知が遅れる場合があります。</dd>
+<dt>ラップ記録は保存されますか？</dt><dd>保存されません。ストップウォッチをリセットするか、ページを再読み込みすると消えます。</dd>
+</dl>
+<aside><!-- TODO: 有料版ではラップ記録をCSVで出力できるようにする。 -->
+<a href="#">有料版（準備中）</a></aside>
+</main>
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+const originalTitle = document.title;
+const pad = n => String(n).padStart(2, '0');
+function clock(seconds) {
+  return [Math.floor(seconds / 3600), Math.floor(seconds / 60) % 60, seconds % 60].map(pad).join(':');
+}
+function hundredths(ms) {
+  return '.' + pad(Math.floor(ms / 10) % 100);
+}
+function stamp(ms) {
+  return clock(Math.floor(ms / 1000)) + hundredths(ms);
+}
+
+let started = null, saved = 0, previous = 0;
+let deadline = null, left = 0, finished = false;
+let interval = null, audio;
+function elapsed(now) {
+  return saved + (started === null ? 0 : now - started);
+}
+function duration() {
+  const m = $('minutes').value.trim(), s = $('seconds').value.trim();
+  if (!/^\d+$/.test(m) || !/^\d+$/.test(s) || +m > 999 || +s > 59) return 0;
+  return (+m * 60 + +s) * 1000;
+}
+function soundError() {
+  $('sound').textContent = '終了音を再生できません。画面で終了を確認してください。';
+}
+function prepareAudio() {
+  try {
+    audio ??= new (window.AudioContext || window.webkitAudioContext)();
+    audio.resume().catch(soundError);
+  } catch { soundError(); }
+}
+function ring() {
+  if (!audio) return;
+  try {
+    for (const delay of [0, .32, .64]) {
+      const t = audio.currentTime + delay;
+      const tone = audio.createOscillator(), gain = audio.createGain();
+      tone.frequency.value = 880;
+      gain.gain.setValueAtTime(0, t);
+      gain.gain.linearRampToValueAtTime(.18, t + .01);
+      gain.gain.exponentialRampToValueAtTime(.001, t + .24);
+      tone.connect(gain).connect(audio.destination);
+      tone.start(t);
+      tone.stop(t + .25);
+    }
+  } catch { soundError(); }
+}
+
+function render() {
+  const now = performance.now();
+  if (deadline !== null) {
+    left = Math.max(0, deadline - now);
+    if (!left) {
+      deadline = null;
+      finished = true;
+      ring();
+      updateControls();
+    }
+  }
+  const ms = elapsed(now);
+  const watchTime = clock(Math.floor(ms / 1000));
+  $('elapsed').textContent = watchTime;
+  $('fraction').textContent = hundredths(ms);
+  const timerTime = clock(Math.ceil(left / 1000));
+  if ($('remaining').textContent !== timerTime) $('remaining').textContent = timerTime;
+  const parts = [];
+  if (finished) parts.push('時間です！');
+  else if (deadline !== null) parts.push('残り ' + timerTime);
+  if (started !== null) parts.push('経過 ' + watchTime);
+  parts.push(originalTitle);
+  const title = parts.join('｜');
+  if (document.title !== title) document.title = title;
+  if (started === null && deadline === null) {
+    clearInterval(interval);
+    interval = null;
+  } else if (interval === null) interval = setInterval(render, 20);
+}
+function updateControls() {
+  const running = deadline !== null;
+  const locked = running || (!finished && left !== duration());
+  $('watch').textContent = started !== null ? '一時停止' : saved ? '再開' : '開始';
+  $('lap').disabled = started === null;
+  $('clear').disabled = started === null && !saved;
+  $('timer').disabled = !duration();
+  $('timer').textContent = running ? '一時停止' : locked ? '再開' : '開始';
+  $('reset').disabled = !locked && !finished;
+  for (const field of [$('minutes'), $('seconds'), ...$('presets').children]) field.disabled = locked;
+  $('message').textContent = finished ? '時間です！' : !duration()
+    ? '分は0〜999、秒は0〜59の半角整数で、合計1秒以上を指定してください。' : '';
+}
+$('watch').onclick = () => {
+  const now = performance.now();
+  if (started === null) started = now;
+  else {
+    saved = elapsed(now);
+    started = null;
+  }
+  updateControls();
+  render();
+};
+$('lap').onclick = () => {
+  const ms = elapsed(performance.now());
+  const row = $('records').insertRow(0);
+  for (const value of [$('records').rows.length, stamp(ms - previous), stamp(ms)]) {
+    row.insertCell().textContent = value;
+  }
+  previous = ms;
+  $('laps').hidden = false;
+  $('laps').scrollTop = 0;
+};
+$('clear').onclick = () => {
+  started = null;
+  saved = previous = 0;
+  $('records').replaceChildren();
+  $('laps').hidden = true;
+  updateControls();
+  render();
+};
+function resetTimer() {
+  deadline = null;
+  finished = false;
+  left = duration();
+  updateControls();
+  render();
+}
+$('minutes').oninput = $('seconds').oninput = $('reset').onclick = resetTimer;
+for (const button of $('presets').children) {
+  button.onclick = () => {
+    $('minutes').value = button.value;
+    $('seconds').value = '0';
+    resetTimer();
+  };
+}
+$('timer').onclick = () => {
+  if (deadline !== null) {
+    render();
+    deadline = null;
+  } else {
+    prepareAudio();
+    if (finished) left = duration();
+    finished = false;
+    deadline = performance.now() + left;
+  }
+  updateControls();
+  render();
+};
+resetTimer();
+</script>
+</body>
+</html>

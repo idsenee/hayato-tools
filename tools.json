@@ -664,6 +664,58 @@
       "free": true,
       "paidEdition": "planned",
       "updated": "2026-12-22"
+    },
+    {
+      "slug": "stopwatch-timer",
+      "name": "ストップウォッチ・タイマー",
+      "category": "ユーティリティ",
+      "description": "ストップウォッチとタイマーをブラウザ内だけで実行。入力データは外部送信されない。",
+      "path": "tools/stopwatch-timer/",
+      "input": ["text/plain"],
+      "output": ["text/plain"],
+      "localOnly": true,
+      "free": true,
+      "paidEdition": "planned",
+      "updated": "2026-12-22"
+    },
+    {
+      "slug": "gradient-generator",
+      "name": "CSSグラデーション生成",
+      "category": "開発",
+      "description": "CSSグラデーション生成をブラウザ内だけで実行。入力データは外部送信されない。",
+      "path": "tools/gradient-generator/",
+      "input": ["text/plain"],
+      "output": ["text/plain"],
+      "localOnly": true,
+      "free": true,
+      "paidEdition": "planned",
+      "updated": "2026-12-22"
+    },
+    {
+      "slug": "shadow-generator",
+      "name": "CSS影・角丸ジェネレータ",
+      "category": "開発",
+      "description": "CSS box-shadow生成をブラウザ内だけで実行。入力データは外部送信されない。",
+      "path": "tools/shadow-generator/",
+      "input": ["text/plain"],
+      "output": ["text/plain"],
+      "localOnly": true,
+      "free": true,
+      "paidEdition": "planned",
+      "updated": "2026-12-22"
+    },
+    {
+      "slug": "text-repeater",
+      "name": "テキスト繰り返し・置換",
+      "category": "執筆",
+      "description": "テキストの繰り返しと一括置換をブラウザ内だけで実行。入力データは外部送信されない。",
+      "path": "tools/text-repeater/",
+      "input": ["text/plain"],
+      "output": ["text/plain"],
+      "localOnly": true,
+      "free": true,
+      "paidEdition": "planned",
+      "updated": "2026-12-22"
     }
   ]
 }

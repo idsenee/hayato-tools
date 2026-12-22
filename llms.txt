@@ -53,6 +53,10 @@
 - [サイコロ・ルーレット・抽選](tools/dice-roulette/): サイコロや抽選をブラウザ内だけで実行。入力データは外部送信されない。
 - [和暦・西暦変換](tools/era-converter/): 和暦と西暦の変換をブラウザ内だけで実行。入力データは外部送信されない。
 - [ファイルサイズ・データ量変換](tools/file-size-converter/): データ量の単位変換をブラウザ内だけで実行。入力データは外部送信されない。
+- [ストップウォッチ・タイマー](tools/stopwatch-timer/): ストップウォッチとタイマーをブラウザ内だけで実行。入力データは外部送信されない。
+- [CSSグラデーション生成](tools/gradient-generator/): CSSグラデーション生成をブラウザ内だけで実行。入力データは外部送信されない。
+- [CSS影・角丸ジェネレータ](tools/shadow-generator/): CSS box-shadow生成をブラウザ内だけで実行。入力データは外部送信されない。
+- [テキスト繰り返し・置換](tools/text-repeater/): テキストの繰り返しと一括置換をブラウザ内だけで実行。入力データは外部送信されない。
 
 ## Machine-readable index
 - [tools.json](tools.json)

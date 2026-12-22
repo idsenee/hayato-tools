@@ -1,0 +1,228 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; worker-src blob:; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<title>テキスト繰り返し・置換｜ブラウザ完結・外部送信なし</title>
+<meta name="description" content="テキストの繰り返しと一括置換をブラウザ内だけで実行。入力データは外部送信されない。">
+<meta property="og:title" content="テキスト繰り返し・置換｜ブラウザ完結・外部送信なし">
+<meta property="og:type" content="website">
+<meta property="og:description" content="テキストの繰り返しと一括置換をブラウザ内だけで実行。入力データは外部送信されない。">
+<meta property="og:url" content="https://idsenee.github.io/hayato-tools/tools/text-repeater/">
+<link rel="stylesheet" href="../../assets/common.css">
+<script type="application/ld+json">
+{"@context":"https://schema.org","@type":"WebApplication","name":"テキスト繰り返し・置換","applicationCategory":"ProductivityApplication","operatingSystem":"Any","offers":{"@type":"Offer","price":0,"priceCurrency":"JPY"}}
+</script>
+<link rel="canonical" href="https://idsenee.github.io/hayato-tools/tools/text-repeater/">
+<style>
+h1{font-size:clamp(1.35rem,6vw,2.25rem)}
+.row{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+textarea,input:not([type=checkbox]),select{width:100%;min-width:0;font:inherit;color:inherit;background:var(--bg);border:1px solid var(--line);border-radius:9px;padding:8px}
+textarea{display:block;resize:vertical;margin-top:6px}
+[hidden]{display:none!important}
+.options,.pair{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:12px 0}
+.options>*{min-width:0}
+.pair{grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto}
+button{padding:7px 12px}
+nav{display:flex;background:var(--wash);padding:4px;border-radius:12px;margin:18px 0 12px}
+nav button{flex:1;background:transparent;border-color:transparent}
+nav [aria-pressed=true]{background:var(--paper);border-color:var(--line)}
+#status{min-height:1.75em;margin:8px 0;color:var(--accent)}
+#status.error{color:var(--error)}
+#run{width:100%;margin-top:12px}
+@media(max-width:480px){.options{grid-template-columns:1fr}.pair{gap:5px}}
+</style>
+</head>
+<body>
+<header><a href="../../">1日1ツール工房</a></header>
+<main>
+<h1>テキスト繰り返し・置換</h1>
+<p>入力データは外部送信されません。処理はすべてあなたのブラウザ内で行われます。</p>
+<section class="card" aria-label="テキストの編集">
+<div class="row"><label for="source"><strong>入力</strong></label><small id="before">0文字</small></div>
+<textarea id="source" rows="4" placeholder="ここにテキストを入力" spellcheck="false"></textarea>
+<nav aria-label="処理の選択">
+<button id="repeat" aria-pressed="true">繰り返し</button>
+<button id="replace" aria-pressed="false">一括置換</button>
+</nav>
+<div id="repeatPanel">
+<div class="options">
+<label>回数（1〜100,000）<input id="times" type="number" min="1" max="100000" value="3"></label>
+<label>区切り<select id="separator">
+<option value="">なし</option><option value="line">改行</option><option value=" ">スペース</option><option value=",">カンマ</option><option value="custom">自由入力</option>
+</select></label>
+</div>
+<textarea hidden id="custom" aria-label="自由入力の区切り" rows="2" placeholder="区切り文字を入力"></textarea>
+</div>
+<div id="replacePanel" hidden>
+<label><input id="regex" type="checkbox"> 正規表現を使う</label><br>
+<small>上から順にすべて置換します。置換後が空なら削除します。</small>
+<div id="hint" hidden><small>検索例　(猫|犬)　→　$1さん（$1〜$9 でグループを参照）</small></div>
+<div id="pairs"></div>
+<button id="add">＋ 置換を追加</button>
+</div>
+<button class="primary" id="run" disabled>繰り返す</button>
+<p id="status" role="status"></p>
+<div class="row"><label for="result"><strong>結果</strong>　<small id="after">0文字</small></label><button id="copy" disabled>コピー</button></div>
+<textarea id="result" readonly rows="5" placeholder="処理結果がここに表示されます"></textarea>
+</section>
+<h2>使い方</h2>
+<ol>
+<li>入力欄に元のテキストを貼り付けます。</li>
+<li>繰り返しなら回数と区切り、一括置換なら検索語と置換後の文字列を指定します。</li>
+<li>「繰り返す」または「一括置換する」を押し、結果を確認してコピーします。</li>
+</ol>
+<h2>よくある質問</h2>
+<dl>
+<dt>行ごとに繰り返すには？</dt><dd>区切りで「改行」を選ぶと、入力全体の間に改行が入ります。</dd>
+<dt>前の置換結果も次の検索対象になりますか？</dt><dd>はい。猫を犬に、次に犬を鳥に置換すると、元の猫も鳥になります。</dd>
+<dt>文字数の上限は？</dt><dd>入力と各処理結果は100万UTF-16コード単位までです。表示文字数は改行も含め、Unicodeコードポイントで数えます。</dd>
+</dl>
+<aside><!-- TODO: 有料版で置換ルールの保存と再利用に対応 -->
+<a href="#" aria-disabled="true" onclick="return false">有料版（準備中）</a>｜置換ルールの保存と再利用を予定しています。</aside>
+</main>
+<script>
+'use strict';
+function transform({source, times, separator, rules, regex}) {
+  function check(size) {
+    if (size > 1000000) throw Error('文字数の上限を超えます。入力や回数を減らしてください。');
+  }
+  check(source.length);
+  if (!rules) {
+    if (!Number.isInteger(times) || times < 1 || times > 100000)
+      throw Error('回数は1〜100,000の整数で指定してください。');
+    check(source.length * times + separator.length * (times - 1));
+    return times === 1 ? source : source + (separator + source).repeat(times - 1);
+  }
+  for (const [index, [find, replacement]] of rules.entries()) {
+    if (!find) throw Error((index + 1) + '行目の検索語を入力してください。');
+    let pattern = find;
+    if (regex) {
+      try { pattern = new RegExp(find, 'gu'); }
+      catch { throw Error((index + 1) + '行目の正規表現を確認してください。'); }
+    }
+    let size = 0;
+    source = source.replaceAll(pattern, (match, ...args) => {
+      let value = replacement;
+      if (regex) {
+        const groups = args.slice(0, typeof args.at(-1) === 'object' ? -3 : -2);
+        let expanded = 0;
+        value = replacement.replace(/\$([1-9])/g, (token, n) => {
+          const part = n <= groups.length ? groups[n - 1] ?? '' : token;
+          expanded += part.length;
+          check(size + expanded);
+          return part;
+        });
+      }
+      size += value.length;
+      check(size);
+      return value;
+    });
+    check(source.length);
+  }
+  return source;
+}
+
+const el = id => document.getElementById(id);
+const rows = el('pairs');
+let replacing = false;
+let worker;
+function count(value) {
+  let length = 0;
+  for (const character of value) length++;
+  return length.toLocaleString('ja-JP') + '文字';
+}
+function message(value, error = false) {
+  el('status').classList.toggle('error', error);
+  el('status').textContent = value;
+}
+function finish(value, notice, error = false) {
+  worker?.terminate();
+  worker = null;
+  el('result').value = value;
+  el('after').textContent = count(value);
+  el('copy').disabled = !value;
+  el('run').disabled = !el('source').value ||
+    (replacing && [...rows.children].some(row => !row.firstElementChild.value));
+  message(notice, error);
+}
+function reset() {
+  el('custom').hidden = el('separator').value !== 'custom';
+  el('hint').hidden = !el('regex').checked;
+  el('before').textContent = count(el('source').value);
+  finish('', '');
+}
+function addPair() {
+  const row = document.createElement('div');
+  row.className = 'pair';
+  row.innerHTML = '<input placeholder="検索語" aria-label="検索語"><input placeholder="置換後" aria-label="置換後"><button aria-label="この行を削除">×</button>';
+  row.lastElementChild.onclick = () => {
+    row.remove();
+    rows.firstElementChild.lastElementChild.disabled = rows.children.length === 1;
+    reset();
+  };
+  rows.append(row);
+  rows.firstElementChild.lastElementChild.disabled = rows.children.length === 1;
+  reset();
+}
+addPair();
+el('add').onclick = addPair;
+document.querySelector('.card').addEventListener('input', reset);
+for (const mode of ['repeat', 'replace']) {
+  el(mode).onclick = () => {
+    replacing = mode === 'replace';
+    el('repeatPanel').hidden = replacing;
+    el('replacePanel').hidden = !replacing;
+    el('repeat').setAttribute('aria-pressed', !replacing);
+    el('replace').setAttribute('aria-pressed', replacing);
+    el('run').textContent = replacing ? '一括置換する' : '繰り返す';
+    reset();
+  };
+}
+
+function handleJob(event) {
+  try { postMessage({value: transform(event.data)}); }
+  catch (error) { postMessage({error: error.message}); }
+}
+const code = new Blob([transform.toString(), '\nonmessage = ', handleJob.toString()], {type:'text/javascript'});
+el('run').onclick = () => {
+  finish('', '処理中…');
+  el('run').disabled = true;
+  const separator = el('separator').value;
+  const url = URL.createObjectURL(code);
+  try {
+    const job = worker = new Worker(url);
+    job.onmessage = ({data}) => {
+      if (worker === job) finish(data.value ?? '', data.error || '完了しました。', !!data.error);
+    };
+    job.onerror = () => {
+      if (worker === job) finish('', '処理できませんでした。入力を確認してください。', true);
+    };
+    job.postMessage({
+      source: el('source').value, times: el('times').valueAsNumber,
+      separator: separator === 'custom' ? el('custom').value : separator === 'line' ? '\n' : separator,
+      rules: replacing ? [...rows.children].map(row => [row.children[0].value, row.children[1].value]) : null,
+      regex: el('regex').checked
+    });
+    setTimeout(() => {
+      if (worker === job) finish('', '時間がかかりすぎたため中断しました。入力や検索条件を簡略化してください。', true);
+    }, 3000);
+  } catch {
+    finish('', 'ブラウザで処理を開始できませんでした。', true);
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+};
+el('copy').onclick = async () => {
+  try {
+    await navigator.clipboard.writeText(el('result').value);
+    message('コピーしました。');
+  } catch {
+    el('result').select();
+    message('選択した結果を手動でコピーしてください。', true);
+  }
+};
+</script>
+</body>
+</html>

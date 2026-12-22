@@ -1,0 +1,207 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>画像EXIF削除・情報確認｜ブラウザ完結・外部送信なし</title>
+<meta name="description" content="画像のEXIF情報確認と削除をブラウザ内だけで実行。画像は外部送信されない。">
+<meta property="og:title" content="画像EXIF削除・情報確認｜ブラウザ完結・外部送信なし">
+<meta property="og:type" content="website">
+<meta property="og:description" content="画像のEXIF情報確認と削除をブラウザ内だけで実行。画像は外部送信されない。">
+<meta property="og:url" content="https://idsenee.github.io/hayato-tools/tools/image-exif-remover/">
+<link rel="stylesheet" href="../../assets/common.css">
+<script type="application/ld+json">
+{"@context":"https://schema.org","@type":"WebApplication","name":"画像EXIF削除・情報確認","applicationCategory":"UtilitiesApplication","operatingSystem":"Any","offers":{"@type":"Offer","price":0,"priceCurrency":"JPY"}}
+</script>
+<style>
+input {display:block;width:100%;margin:14px auto;font:inherit}
+input::file-selector-button {padding:9px;border:1px solid var(--line);border-radius:8px}
+article {border-top:1px solid var(--line);margin-top:16px;padding-top:12px}
+article>* {display:block}
+strong {color:var(--error)}
+#status {margin:12px 0}
+</style>
+</head>
+<body>
+<header><a href="../../">1日1ツール工房</a></header>
+<h1>画像EXIF削除・情報確認</h1>
+<p>入力データは外部送信されません。処理はすべてあなたのブラウザ内で行われます。</p>
+<main>
+<section class="card" aria-label="画像の処理">
+<div class="drop">
+<label for="files">JPEG・PNG・WebP を選択（複数可）</label>
+<input id="files" type="file" accept="image/jpeg,image/png,image/webp" multiple>
+<small>この枠にドラッグ＆ドロップもできます</small>
+</div>
+<p id="status" role="status">画像を選ぶと撮影情報を確認できます。</p>
+<button class="primary" id="run" disabled>すべての画像からメタ情報を削除</button>
+<button id="save" disabled>一括ダウンロード</button>
+<div id="results"></div>
+</section>
+<h2>使い方</h2>
+<ol>
+<li>共有したい画像を選び、撮影日時やGPSの表示を確認します。</li>
+<li>「すべての画像からメタ情報を削除」を押します。</li>
+<li>サイズを確認し、個別または一括で保存します。複数ダウンロードの許可を求められる場合があります。</li>
+</ol>
+<h2>よくある質問</h2>
+<dl>
+<dt>GPSが未検出なら安全ですか？</dt>
+<dd>標準的なEXIFの一部だけを調べます。別形式の位置情報や、写真に写った住所・顔、ファイル名も共有前に確認してください。</dd>
+<dt>元の画像や画質は変わりますか？</dt>
+<dd>元画像はそのままです。Canvasで描き直すため、画質・色・容量が変わる場合があります。アニメーションは静止画になります。</dd>
+<dt>どの情報が消えますか？</dt>
+<dd>元のEXIFやコメントはコピーしません。保存時にブラウザが解像度などを付ける場合があります。元形式で出力できない場合はPNGで保存します。</dd>
+</dl>
+</main>
+<aside><!-- TODO: 有料版でファイル名の一括匿名化に対応 -->
+<a href="#" aria-disabled="true" onclick="return false">有料版（準備中）</a>｜ファイル名の一括匿名化を予定しています。</aside>
+<script>
+'use strict';
+function inspect(buffer) {
+  const bytes = new Uint8Array(buffer);
+  const view = new DataView(buffer);
+  const text = (i,n) => String.fromCharCode(...bytes.subarray(i,i+n));
+  const info = {};
+  function exif(start,end) {
+    if (text(start,6)==='Exif\0\0') start+=6;
+    const t = new DataView(buffer,start,end-start);
+    const little = t.getUint16(0)===0x4949;
+    const word = i => t.getUint16(i,little);
+    const long = i => t.getUint32(i,little);
+    if ((!little && word(0)!==0x4d4d) || word(2)!==42) throw Error();
+    info.exif=true;
+    function directory(offset,root) {
+      const count=word(offset);
+      for(let i=0;i<count;i++) {
+        const entry=offset+2+i*12;
+        const tag=word(entry), value=long(entry+8);
+        if(tag===0x8825) info.gps=true;
+        if(root && tag===0x8769) directory(value,false);
+        if(word(entry+2)!==2) continue;
+        const size=long(entry+4);
+        const pos=size<=4 ? entry+8 : value;
+        if(size>256 || pos+size>t.byteLength) continue;
+        const str=text(start+pos,size).split('\0')[0].trim();
+        if(tag===271) info.make=str;
+        if(tag===272) info.model=str;
+        if(tag===0x9003) info.date=str;
+      }
+    }
+    directory(long(4),true);
+  }
+  const png=text(0,8)==='\x89PNG\r\n\x1a\n';
+  const webp=text(0,4)==='RIFF' && text(8,4)==='WEBP';
+  if(!png && !webp && text(0,3)!=='\xff\xd8\xff') throw Error('形式が不正または未対応です。');
+  info.type=png?'image/png':webp?'image/webp':'image/jpeg';
+  try {
+    if(png || webp) {
+      for(let p=png?8:12;p<bytes.length;) {
+        const length=view.getUint32(p+(png?0:4),webp);
+        const kind=text(p+(png?4:0),4);
+        const end=p+8+length;
+        if(end>bytes.length) throw Error();
+        if(kind===(png?'eXIf':'EXIF')) exif(p+8,end);
+        p=end+(png?4:length%2);
+      }
+    } else {
+      let p=2;
+      while(p<bytes.length) {
+        if(bytes[p++]!==255) throw Error();
+        while(bytes[p]===255) p++;
+        const marker=bytes[p++];
+        if(marker===218 || marker===217) break;
+        const end=p+view.getUint16(p);
+        if(end<p+2 || end>bytes.length) throw Error();
+        if(marker===225 && text(p+2,6)==='Exif\0\0') exif(p+2,end);
+        p=end;
+      }
+    }
+  } catch { info.incomplete=true; }
+  return info;
+}
+
+async function redraw(file,type) {
+  const bitmap=await createImageBitmap(file);
+  const canvas=document.createElement('canvas');
+  try {
+    canvas.width=bitmap.width;
+    canvas.height=bitmap.height;
+    canvas.getContext('2d').drawImage(bitmap,0,0);
+    const blob=await new Promise(resolve=>canvas.toBlob(resolve,type,0.94));
+    if(!blob) throw Error();
+    return blob;
+  } finally {
+    bitmap.close();
+    canvas.width=0;
+  }
+}
+
+const get=id=>document.getElementById(id);
+const files=get('files'), run=get('run'), save=get('save'), results=get('results');
+const drop=document.querySelector('.drop');
+let jobs=[], links=[];
+function line(row,tag,message) {
+  const el=document.createElement(tag);
+  el.textContent=message;
+  row.append(el);
+  return el;
+}
+function busy(message) {
+  files.disabled=run.disabled=save.disabled=true;
+  get('status').textContent=message;
+}
+async function select(list) {
+  if(files.disabled) return;
+  busy('画像を確認中…');
+  for(const link of links) URL.revokeObjectURL(link.href);
+  jobs=[];
+  links=[];
+  results.replaceChildren();
+  for(const file of list) {
+    const row=line(results,'article','');
+    line(row,'b',file.name);
+    line(row,'small','削除前 '+file.size.toLocaleString()+' B');
+    try {
+      const meta=inspect(await file.arrayBuffer());
+      const camera=[meta.make,meta.model].filter(Boolean).join(' ');
+      line(row,'div','EXIF '+(meta.exif?'あり':'未検出')+' ／ GPS '+(meta.gps?'あり':'未検出'));
+      if(meta.gps) line(row,'strong','位置情報が含まれる可能性があります。元画像の共有にご注意ください。');
+      if(meta.incomplete) line(row,'strong','一部の情報を解析できませんでした。');
+      line(row,'small','撮影日時 '+(meta.date||'不明')+' ／ カメラ '+(camera||'不明'));
+      jobs.push({row,file,type:meta.type});
+    } catch { line(row,'strong','読み込めません。画像形式や破損をご確認ください。'); }
+  }
+  files.disabled=false;
+  run.disabled=!jobs.length;
+  get('status').textContent=jobs.length+'件が削除対象です。';
+}
+files.onchange=()=>select(Array.from(files.files));
+drop.ondragover=e=>e.preventDefault();
+drop.ondrop=e=>{
+  e.preventDefault();
+  if(files.disabled) return;
+  files.value='';
+  select(Array.from(e.dataTransfer.files));
+};
+run.onclick=async()=>{
+  busy('メタ情報を削除中…');
+  for(const {row,file,type} of jobs) {
+    try {
+      const blob=await redraw(file,type);
+      const ext=blob.type==='image/jpeg'?'jpg':blob.type.split('/')[1];
+      const link=line(row,'a','保存（削除後 '+blob.size.toLocaleString()+' B・'+ext+'）');
+      link.href=URL.createObjectURL(blob);
+      link.download=file.name.replace(/\.[^.]+$/,'')+'-clean.'+ext;
+      links.push(link);
+    } catch { line(row,'strong','変換できません。画像の破損やサイズをご確認ください。'); }
+  }
+  files.disabled=false;
+  save.disabled=!links.length;
+  get('status').textContent=jobs.length+'件中'+links.length+'件を変換しました。';
+};
+save.onclick=()=>links.forEach(link=>link.click());
+</script>
+</body>
+</html>

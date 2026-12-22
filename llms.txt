@@ -21,6 +21,10 @@
 - [PDF分割・回転](tools/pdf-split-rotate/): PDFのページ分割と回転をブラウザ内だけで実行。ファイルは外部送信されない。
 - [請求金額・消費税計算](tools/invoice-calculator/): 請求金額と消費税・源泉徴収の計算をブラウザ内だけで実行。入力データは外部送信されない。
 - [SNS文字数・改行整形](tools/sns-character-counter/): SNS投稿の文字数確認と改行整形をブラウザ内だけで実行。入力データは外部送信されない。
+- [年齢・日数計算](tools/age-date-calculator/): 年齢や日数の計算をブラウザ内だけで実行。入力データは外部送信されない。
+- [ローン・金利計算](tools/loan-interest-calculator/): ローン返済額と金利の計算をブラウザ内だけで実行。入力データは外部送信されない。
+- [画像EXIF削除・情報確認](tools/image-exif-remover/): 画像のEXIF情報確認と削除をブラウザ内だけで実行。画像は外部送信されない。
+- [正規表現テスター](tools/regex-tester/): 正規表現のテストをブラウザ内だけで実行。入力データは外部送信されない。
 
 ## Machine-readable index
 - [tools.json](tools.json)

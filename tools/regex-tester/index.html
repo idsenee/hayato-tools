@@ -1,0 +1,217 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; worker-src blob:; base-uri 'none'; form-action 'none'">
+<title>正規表現テスター｜ブラウザ完結・外部送信なし</title>
+<meta name="description" content="正規表現のテストをブラウザ内だけで実行。入力データは外部送信されない。">
+<meta property="og:title" content="正規表現テスター｜ブラウザ完結・外部送信なし">
+<meta property="og:type" content="website">
+<meta property="og:description" content="正規表現のテストをブラウザ内だけで実行。入力データは外部送信されない。">
+<meta property="og:url" content="https://idsenee.github.io/hayato-tools/tools/regex-tester/">
+<link rel="stylesheet" href="../../assets/common.css">
+<script type="application/ld+json">
+{"@context":"https://schema.org","@type":"WebApplication","name":"正規表現テスター","applicationCategory":"UtilitiesApplication","operatingSystem":"Any","offers":{"@type":"Offer","price":0,"priceCurrency":"JPY"}}
+</script>
+<style>
+[hidden] {display:none !important}
+.row {display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.field,pre {display:block;width:100%;margin:6px 0 14px;background:var(--bg);color:inherit;
+  border:1px solid var(--line);border-radius:9px;padding:10px;font:16px/1.6 monospace}
+pre {white-space:pre-wrap;max-height:16rem;overflow:auto}
+.row label {padding:5px;background:var(--wash);border-radius:7px}
+input {accent-color:var(--accent)}
+label[for] {display:block;font-weight:bold;margin-top:14px}
+mark {background:#ffe28a;color:#322400;border-radius:3px;outline:1px solid #c89020}
+#warning,.error {color:var(--error)}
+#status {margin-top:10px}
+</style>
+</head>
+<body>
+<header><a href="../../">1日1ツール工房</a></header>
+<h1>正規表現テスター</h1>
+<p>入力データは外部送信されません。処理はすべてあなたのブラウザ内で行われます。</p>
+<main>
+<section class="card" id="editor" aria-label="テスト条件">
+<h2>よく使うパターン</h2>
+<div class="row" id="samples">
+<button data-pattern="[\w.+-]+@[\w.-]+\.[a-zA-Z]{2,}">メール</button>
+<button data-pattern="https?://[^\s&lt;&gt;&quot;]+">URL</button>
+<button data-pattern="\b0\d{1,4}-?\d{1,4}-?\d{3,4}\b">電話</button>
+<button data-pattern="\b(\d{3})-?(\d{4})\b">郵便番号</button>
+</div>
+<label for="pattern">パターン（両端の / は不要）</label>
+<input class="field" id="pattern" maxlength="500" spellcheck="false" placeholder="(\d{3})-?(\d{4})">
+<div class="row">
+<label><input type="checkbox" value="g" checked>g 全件</label>
+<label><input type="checkbox" value="i">i 大文字小文字を区別しない</label>
+<label><input type="checkbox" value="m">m 複数行</label>
+<label><input type="checkbox" value="s">s 改行も含む</label>
+<label><input type="checkbox" value="u">u Unicode</label>
+</div>
+<label for="source">テスト文字列（最大10,000文字）</label>
+<textarea class="field" id="source" rows="4" placeholder="例：〒100-0001 東京都千代田区"></textarea>
+<small>複雑な繰り返しは短い入力でも処理が遅くなる危険があります（ReDoS）。2秒で停止します。</small>
+<p id="warning" role="alert"></p>
+<label for="replacement">置換文字列（空欄で一致部分を削除）</label>
+<input class="field" id="replacement" maxlength="200" placeholder="例：$1-$2">
+<div class="row">
+<button class="primary" id="run" disabled>テスト実行</button>
+<button id="copyPattern" disabled>パターンをコピー</button>
+</div>
+<p role="status" id="status"></p>
+</section>
+<section class="card" id="result" hidden>
+<h2 id="count"></h2>
+<pre id="highlight"></pre>
+<h2>一致内容とグループ</h2>
+<pre id="groups"></pre>
+<h2>置換プレビュー</h2>
+<pre id="preview"></pre>
+<button id="copyResult" disabled>置換結果をコピー</button>
+</section>
+<h2>使い方</h2>
+<ol>
+<li>パターンを入力するか例を選び、フラグを設定します。</li>
+<li>テスト文字列と必要に応じて置換文字列を入力します。</li>
+<li>「テスト実行」を押し、一致箇所と置換結果を確認します。</li>
+</ol>
+<h2>よくある質問</h2>
+<dl>
+<dt>どの正規表現に対応していますか？</dt>
+<dd>お使いのブラウザのJavaScript形式です。パターン集は簡易的な抽出例で、厳密な形式チェックには向きません。</dd>
+<dt>グループを置換に使うには？</dt>
+<dd>丸括弧で囲んだ部分を順に $1、$2 で参照できます。たとえば郵便番号の例で $1-$2 と指定するとハイフンを付けられます。</dd>
+<dt>ハイライトの縦線は何ですか？</dt>
+<dd>文字を消費せずに一致した位置です。先頭を示す ^ などで表示されます。</dd>
+</dl>
+</main>
+<aside><!-- TODO: 有料版でパターン集の保存と一括テストに対応 -->
+<a href="#" aria-disabled="true" onclick="return false">有料版（準備中）</a>｜パターン集の保存と一括テストを予定しています。</aside>
+<script>
+'use strict';
+function evaluatePattern({pattern,flags,source,replacement}) {
+  const regex = new RegExp(pattern,flags);
+  const matches = regex.global ? source.matchAll(regex) : [regex.exec(source)];
+  const ranges = [];
+  const lines = [];
+  let size = 0;
+  for (const match of matches) {
+    if (!match) break;
+    size += match.reduce((n,value)=>n+(value?.length || 0)+10,0);
+    if (ranges.length >= 500 || size > 100000) {
+      throw new Error('一致が多すぎます。500件以内になるよう入力やグループを減らしてください。');
+    }
+    ranges.push([match.index,match[0].length]);
+    const describe = value => value === undefined ? '未一致' : JSON.stringify(value);
+    lines.push(ranges.length+'件目 '+describe(match[0]));
+    match.slice(1).forEach((value,i)=>lines.push('  $'+(i+1)+' = '+describe(value)));
+    for (const [name,value] of Object.entries(match.groups || {})) {
+      lines.push('  '+name+' = '+describe(value));
+    }
+  }
+  const preview = source.replace(regex,replacement);
+  if (preview.length > 200000) throw new Error('置換結果が長すぎます。入力を短くしてください。');
+  return {ranges,groups:lines.join('\n'),preview};
+}
+
+function workerMain() {
+  self.onmessage = ({data}) => {
+    try {
+      self.postMessage(evaluatePattern(data));
+    } catch (error) {
+      self.postMessage({error:'テストできません。'+error.message});
+    }
+  };
+}
+
+const el = id => document.getElementById(id);
+const pattern = el('pattern'), source = el('source'), run = el('run');
+const workerCode = new Blob([evaluatePattern.toString(),'\n(',workerMain.toString(),')()'],
+  {type:'text/javascript'});
+let worker, timer;
+function statusMessage(message,error=false) {
+  el('status').classList.toggle('error',error);
+  el('status').textContent = message;
+}
+function stop() {
+  clearTimeout(timer);
+  worker?.terminate();
+  worker = null;
+  run.disabled = !pattern.value || !source.value || source.value.length > 10000;
+}
+function resetResults() {
+  stop();
+  el('result').hidden = true;
+  el('copyResult').disabled = true;
+  el('copyPattern').disabled = !pattern.value;
+  el('warning').textContent = source.value.length > 10000 ? '10,000文字以内に短くしてください。'
+    : source.value.length >= 1000 ? '長文です。ReDoSを避けるため短い例で先に確認してください。' : '';
+  statusMessage('');
+}
+el('editor').oninput = resetResults;
+el('samples').onclick = event => {
+  if (!event.target.dataset.pattern) return;
+  pattern.value = event.target.dataset.pattern;
+  resetResults();
+  source.focus();
+};
+function render({ranges,groups,preview}) {
+  const output = el('highlight');
+  output.replaceChildren();
+  let cursor = 0;
+  for (const [start,length] of ranges) {
+    const mark = document.createElement('mark');
+    mark.textContent = source.value.slice(start,start+length) || '│';
+    output.append(source.value.slice(cursor,start),mark);
+    cursor = start+length;
+  }
+  output.append(source.value.slice(cursor));
+  el('count').textContent = ranges.length+'件一致';
+  el('groups').textContent = groups || '一致なし';
+  el('preview').textContent = preview;
+  el('copyResult').disabled = !preview;
+  el('result').hidden = false;
+  statusMessage(ranges.length+'件一致しました。');
+}
+run.onclick = () => {
+  resetResults();
+  run.disabled = true;
+  statusMessage('テスト中…');
+  const flags = Array.from(document.querySelectorAll('input:checked'),box=>box.value).join('');
+  const url = URL.createObjectURL(workerCode);
+  function fail(message) {
+    stop();
+    statusMessage(message,true);
+  }
+  try {
+    worker = new Worker(url);
+    worker.onmessage = ({data}) => {
+      stop();
+      if (data.error) statusMessage(data.error,true);
+      else render(data);
+    };
+    worker.onerror = () => fail('ブラウザ内で処理を開始できませんでした。');
+    timer = setTimeout(()=>fail('2秒を超えたため停止しました。式や入力を短くしてください。'),2000);
+    worker.postMessage({pattern:pattern.value,flags,source:source.value,replacement:el('replacement').value});
+  } catch {
+    fail('ブラウザ内で処理を開始できませんでした。');
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+};
+async function copy(value) {
+  try {
+    await navigator.clipboard.writeText(value);
+    statusMessage('コピーしました。');
+  } catch {
+    statusMessage('コピーできません。文字列を選択してコピーしてください。',true);
+  }
+}
+el('copyPattern').onclick = ()=>copy(pattern.value);
+el('copyResult').onclick = ()=>copy(el('preview').textContent);
+resetResults();
+</script>
+</body>
+</html>

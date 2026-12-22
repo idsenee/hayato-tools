@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>年齢・日数計算ツール｜ブラウザ完結・外部送信なし</title>
+<meta name="description" content="年齢や日数の計算をブラウザ内だけで実行。入力データは外部送信されない。">
+<meta property="og:title" content="年齢・日数計算ツール｜ブラウザ完結・外部送信なし">
+<meta property="og:type" content="website">
+<meta property="og:description" content="年齢や日数の計算をブラウザ内だけで実行。入力データは外部送信されない。">
+<meta property="og:url" content="https://idsenee.github.io/hayato-tools/tools/age-date-calculator/">
+<link rel="stylesheet" href="../../assets/common.css">
+<script type="application/ld+json">
+{"@context":"https://schema.org","@type":"WebApplication","name":"年齢・日数計算ツール","applicationCategory":"UtilitiesApplication","operatingSystem":"Any","offers":{"@type":"Offer","price":0,"priceCurrency":"JPY"}}
+</script>
+<style>
+.fields {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(220px,100%),1fr));gap:14px;margin:16px 0}
+[hidden] {display:none}
+label {display:block;min-width:0;font-weight:600}
+input,select {display:block;width:100%;min-width:0;font:inherit;color:inherit;background:var(--paper);border:1px solid var(--line);border-radius:10px;padding:10px;margin-top:5px}
+output {display:block;background:var(--wash);padding:16px;border-radius:12px;margin:16px 0;font-size:1.15rem;font-weight:bold;white-space:pre-line}
+#error {color:var(--error)}
+</style>
+</head>
+<body>
+<header><a href="../../">1日1ツール工房</a></header>
+<main>
+<h1>年齢・日数計算</h1>
+<p>入力データは外部送信されません。処理はすべてあなたのブラウザ内で行われます。</p>
+<section class="card" aria-label="計算">
+<label>計算の種類<select id="mode">
+<option value="age">年齢・干支・星座</option>
+<option value="days">指定日までの残り日数</option>
+<option value="period">2日付間の期間</option>
+<option value="shift">何日後・何か月後・何年後</option>
+</select></label>
+<div class="fields">
+<label><span id="first">生年月日</span><input id="start" type="date" min="0001-01-01" max="9999-12-31" required></label>
+<label id="second"><span id="last">基準日</span><input id="end" type="date" min="0001-01-01" max="9999-12-31" required></label>
+<label hidden id="amountLabel">増減数（前は負の整数）<input type="number" id="amount" required value="100" min="-3652058" max="3652058"></label>
+<label hidden id="unitLabel">単位<select id="unit"><option value="day">日</option><option value="month">か月</option><option value="year">年</option></select></label>
+</div>
+<p id="error" role="alert"></p>
+<button class="primary" id="run" disabled>計算する</button>
+<output id="result">ここに結果が表示されます</output>
+<button id="copy" disabled>結果をコピー</button> <small id="status" role="status"></small>
+</section>
+<h2>使い方</h2>
+<ol><li>計算の種類を選びます。</li><li>日付を入力します。日付を進める場合は増減数と単位を指定します。</li><li>「計算する」を押し、必要に応じて結果をコピーします。</li></ol>
+<h2>よくある質問</h2>
+<dl>
+<dt>年齢や干支の基準は？</dt><dd>満年齢は誕生日に加算し、2月29日生まれは平年の2月28日に加算します。数え年は生まれた年を1歳として元日に加算します。干支は西暦年の十二支、星座は一般的な固定日による目安です。</dd>
+<dt>開始日も日数に含みますか？</dt><dd>開始日は含めません。同日は0日、翌日は1日です。基準日の初期値は端末の今日です。</dd>
+<dt>月末の計算方法は？</dt><dd>移動先に同じ日がないときは月末に合わせます。期間は開始日から進められる最大の月数を年と月に分け、残りを日数で表示します。</dd>
+</dl>
+<aside><a href="#">有料版（準備中）</a> <!-- TODO: 複数人の年齢をまとめて計算しCSVで出力する機能を追加。 --></aside>
+</main>
+<script>
+'use strict';
+const dayMs = 86400000;
+function shift(date, n, unit) {
+  const d = new Date(date);
+  if (unit === 'day') d.setUTCDate(d.getUTCDate() + n);
+  else {
+    d.setUTCMonth(d.getUTCMonth() + n * (unit === 'year' ? 12 : 1), 1);
+    const last = new Date(d);
+    last.setUTCMonth(last.getUTCMonth() + 1, 0);
+    d.setUTCDate(Math.min(date.getUTCDate(), last.getUTCDate()));
+  }
+  if (!(d.getUTCFullYear() >= 1 && d.getUTCFullYear() <= 9999))
+    throw Error('計算結果が対応範囲（1〜9999年）を超えます。');
+  return d;
+}
+function calculate(mode, a, b, n, unit) {
+  if (mode === 'shift') return shift(a,n,unit).toISOString().slice(0,10);
+  const days = (b-a)/dayMs;
+  if (mode === 'days') return days < 0 ? -days+'日経過' : '残り '+days+'日';
+  if (days < 0) throw Error(mode === 'age' ? '基準日が生年月日より前です。' : '終了日が開始日より前です。');
+  const year = a.getUTCFullYear();
+  const years = b.getUTCFullYear()-year;
+  if (mode === 'age') {
+    const age = years - Number(shift(a,years,'year') > b);
+    const m = a.getUTCMonth();
+    const sign = (m + Number(a.getUTCDate() >= [20,19,21,20,21,22,23,23,23,24,23,22][m]))%12;
+    const star = ['山羊','水瓶','魚','牡羊','牡牛','双子','蟹','獅子','乙女','天秤','蠍','射手'][sign];
+    return '満'+age+'歳（数え年 '+(years+1)+'歳）\n干支 '+ '子丑寅卯辰巳午未申酉戌亥'[(year+8)%12]+'年 ／ '+star+'座';
+  }
+  let months = years*12+b.getUTCMonth()-a.getUTCMonth();
+  if (shift(a,months,'month') > b) months--;
+  const rest = (b-shift(a,months,'month'))/dayMs;
+  return Math.floor(months/12)+'年 '+months%12+'か月 '+rest+'日\n合計 '+days+'日';
+}
+const get = id => document.getElementById(id);
+const mode = get('mode'), start = get('start'), end = get('end'), amount = get('amount');
+const run = get('run'), copy = get('copy'), result = get('result');
+function configure() {
+  const now = new Date();
+  const today = new Date(now.getTime()-now.getTimezoneOffset()*60000).toISOString().slice(0,10);
+  const age = mode.value === 'age', offset = mode.value === 'shift';
+  get('first').textContent = age ? '生年月日' : mode.value === 'period' ? '開始日' : '基準日';
+  get('last').textContent = age ? '基準日' : mode.value === 'days' ? '指定日' : '終了日';
+  get('second').hidden = offset;
+  get('amountLabel').hidden = get('unitLabel').hidden = !offset;
+  start.value = age ? '' : today;
+  end.value = age ? today : '';
+  resetResult();
+}
+function resetResult() {
+  copy.disabled = true;
+  result.textContent = 'ここに結果が表示されます';
+  get('status').textContent = '';
+  const fields = [start,mode.value === 'shift' ? amount : end];
+  run.disabled = fields.some(f => !f.validity.valid);
+  get('error').textContent = fields.some(f => f.validity.badInput || (f.value && !f.validity.valid))
+    ? '日付は1〜9999年、増減数は±3652058以内の整数で入力してください。' : '';
+}
+mode.onchange = configure;
+for (const field of [start,end,amount,get('unit')]) field.oninput = resetResult;
+run.onclick = () => {
+  resetResult();
+  try {
+    result.textContent = calculate(mode.value,start.valueAsDate,end.valueAsDate,amount.valueAsNumber,get('unit').value);
+    copy.disabled = false;
+  } catch (e) { get('error').textContent = e.message; }
+};
+copy.onclick = async () => {
+  try {
+    await navigator.clipboard.writeText(result.textContent);
+    get('status').textContent = 'コピーしました。';
+  } catch { get('status').textContent = '結果を選択して手動でコピーしてください。'; }
+};
+configure();
+</script>
+</body>
+</html>

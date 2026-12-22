@@ -1,0 +1,158 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>ローン・金利計算ツール｜ブラウザ完結・外部送信なし</title>
+<meta name="description" content="ローン返済額と金利の計算をブラウザ内だけで実行。入力データは外部送信されない。">
+<meta property="og:title" content="ローン・金利計算ツール｜ブラウザ完結・外部送信なし">
+<meta property="og:type" content="website">
+<meta property="og:description" content="ローン返済額と金利の計算をブラウザ内だけで実行。入力データは外部送信されない。">
+<meta property="og:url" content="https://idsenee.github.io/hayato-tools/tools/loan-interest-calculator/">
+<link rel="stylesheet" href="../../assets/common.css">
+<script type="application/ld+json">
+{"@context":"https://schema.org","@type":"WebApplication","name":"ローン・金利計算ツール","applicationCategory":"FinanceApplication","operatingSystem":"Any","offers":{"@type":"Offer","price":0,"priceCurrency":"JPY"}}
+</script>
+<style>
+.grid {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(195px,100%),1fr));gap:14px;margin:14px 0}
+input,select {display:block;width:100%;font:inherit;color:inherit;background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:8px}
+label {min-width:0}
+#error {color:var(--error)}
+#summary {background:var(--wash);padding:14px;border-radius:12px}
+strong {display:block;font-size:1.2rem;color:var(--accent)}
+.scroll {overflow:auto;max-height:380px;margin-top:16px}
+table {width:100%;white-space:nowrap;border-spacing:0;text-align:right;font-variant-numeric:tabular-nums}
+th,td {padding:6px 10px;border-bottom:1px solid var(--line)}
+th {position:sticky;top:0;background:var(--wash)}
+[hidden] {display:none}
+</style>
+</head>
+<body>
+<header><a href="../../">1日1ツール工房</a></header>
+<main>
+<h1>ローン・金利計算</h1>
+<p>入力データは外部送信されません。処理はすべてあなたのブラウザ内で行われます。</p>
+<form class="card" id="loan">
+<h2>借入条件</h2>
+<div class="grid">
+<label>借入額（円）<input id="amount" type="number" required min="1" max="10000000000" value="3000000"></label>
+<label>年利（%）<input id="rate" type="number" required min="0" max="100" step="0.0001" value="2"></label>
+<label>期間（か月）<input id="months" type="number" required min="1" max="600" value="60"></label>
+<label>返済方式<select id="method"><option value="payment">元利均等</option><option value="principal">元金均等</option></select></label>
+</div>
+<h2>繰上返済（期間短縮型）</h2>
+<p>指定月の通常返済後に一度だけ追加します。利用しない場合は0円にしてください。</p>
+<div class="grid">
+<label>追加額（円）<input id="extra" type="number" required min="0" value="0"></label>
+<label>実施月（何か月目）<input id="when" type="number" min="1" required value="12" disabled></label>
+</div>
+<button class="primary" id="calc" disabled>返済額を計算</button>
+<p id="error" role="alert"></p>
+</form>
+<p>この試算は計算補助です。金融判断や実際の返済額を確定するものではありません。</p>
+<section class="card" id="result" hidden>
+<h2>返済の見込み</h2>
+<div id="summary" class="grid" aria-live="polite"></div>
+<p id="difference"></p>
+<h3>月次返済スケジュール（円）</h3>
+<button id="csv" disabled>CSVダウンロード</button>
+<div class="scroll" tabindex="0">
+<table><thead><tr><th>月目</th><th>返済額計</th><th>通常元金</th><th>利息</th><th>繰上返済</th><th>残高</th></tr></thead><tbody id="rows"></tbody></table>
+</div>
+</section>
+<h2>使い方</h2>
+<ol><li>借入額・年利・期間を入力し、返済方式を選びます。</li><li>繰上返済を試す場合は追加額と実施月を入力します。</li><li>「返済額を計算」を押し、月別の内訳を確認して必要に応じてCSVを保存します。</li></ol>
+<h2>よくある質問（FAQ）</h2>
+<dl>
+<dt>返済方式の違いは？</dt><dd>元利均等は毎月の返済額がほぼ一定です。元金均等は毎月同じ額の元金を返し、残高に応じて利息が減ります。</dd>
+<dt>実際の請求額と異なることはありますか？</dt><dd>固定年利を12で割った月利で計算し、元金は残高の円単位の差、利息は毎月四捨五入して表示します。日割り、手数料、保証料は含みません。</dd>
+<dt>繰上返済後の月額は変わりますか？</dt><dd>元利均等は通常の返済額、元金均等は通常の元金を維持し、最終月に残額を精算します。追加額は実施月の通常返済後の残高までです。</dd>
+</dl>
+<aside><!-- TODO: 有料版で複数回の繰上返済を比較できるようにする。 -->
+<a href="#">有料版（準備中）</a> 複数回の繰上返済を比較</aside>
+</main>
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+const format = n => n.toLocaleString('ja-JP');
+let data = [];
+
+function schedule(amount, rate, months, method, extra = 0, when = 0) {
+  const r = rate / 1200;
+  const discount = n => -Math.expm1(-n * Math.log1p(r));
+  const equalPrincipal = method === 'principal' || !r;
+  let balance = amount;
+  let interest = 0;
+  const rows = [];
+  for (let month = 1; month <= months && balance > 0; month++) {
+    const charge = balance * r;
+    // 残り回数から残高を直接求め、繰上返済による減少分を引く。
+    const left = months - month;
+    const base = equalPrincipal ? amount * left / months : amount * discount(left) / discount(months);
+    const reduction = month > when ? extra * (equalPrincipal ? 1 : Math.pow(1 + r, month - when)) : 0;
+    const remaining = Math.max(0, base - reduction);
+    const regular = Math.round(balance) - Math.round(remaining);
+    const added = month === when ? extra : 0;
+    if (added > Math.round(remaining)) throw new Error('追加額は残高 ' + format(Math.round(remaining)) + ' 円以内にしてください。');
+    balance = added && added === Math.round(remaining) ? 0 : Math.max(0, remaining - added);
+    const fee = Math.round(charge);
+    interest += fee;
+    rows.push([month, regular + fee + added, regular, fee, added, Math.round(balance)]);
+  }
+  if (extra && when > rows.length) throw new Error('完済前の月を指定してください。');
+  return {rows, interest};
+}
+
+function validate() {
+  $('result').hidden = true;
+  $('csv').disabled = true;
+  $('when').disabled = !($('extra').valueAsNumber > 0);
+  $('when').max = $('months').value;
+  $('extra').max = $('amount').value;
+  const invalid = $('loan').querySelector(':invalid');
+  $('error').textContent = invalid ? invalid.labels[0].textContent + '：' + invalid.validationMessage : '';
+  $('calc').disabled = !!invalid;
+  return !invalid;
+}
+$('loan').oninput = validate;
+$('loan').onsubmit = event => {
+  event.preventDefault();
+  if (!validate()) return;
+  const [amount, rate, months, extra, when] = ['amount','rate','months','extra','when'].map(id => $(id).valueAsNumber);
+  const method = $('method').value;
+  try {
+    const plan = schedule(amount, rate, months, method, extra, when);
+    data = plan.rows;
+    const metrics = [
+      ['毎月返済額（初回・通常分）', data[0][1] - data[0][4]],
+      ['最終回（通常分）', data.at(-1)[1] - data.at(-1)[4]],
+      ['総返済額', amount + plan.interest], ['利息総額', plan.interest]
+    ];
+    $('summary').innerHTML = metrics.map(([label,n]) => '<div>'+label+'<strong>'+format(n)+' 円</strong></div>').join('');
+    $('difference').textContent = data.length + 'か月で完済';
+    if (extra) {
+      const base = schedule(amount, rate, months, method);
+      $('difference').textContent += '（繰上返済なしと比べて'+(months-data.length)+'か月短縮、利息を'+format(base.interest-plan.interest)+'円節約）';
+    }
+    $('rows').innerHTML = data.map(row => '<tr><td>'+row.map(format).join('</td><td>')+'</td></tr>').join('');
+    $('result').hidden = false;
+    $('csv').disabled = false;
+    $('result').scrollIntoView({block:'nearest'});
+  } catch (error) {
+    $('error').textContent = error.message;
+  }
+};
+$('csv').onclick = () => {
+  const header = Array.from(document.querySelectorAll('th'), th => th.textContent);
+  const content = [header,...data].map(row => row.join(',')).join('\r\n');
+  const link = document.createElement('a');
+  link.href = URL.createObjectURL(new Blob(['\uFEFF',content], {type:'text/csv;charset=utf-8'}));
+  link.download = 'loan-schedule.csv';
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 10000);
+};
+validate();
+</script>
+</body>
+</html>

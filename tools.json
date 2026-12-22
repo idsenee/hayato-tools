@@ -248,6 +248,58 @@
       "free": true,
       "paidEdition": "planned",
       "updated": "2026-12-22"
+    },
+    {
+      "slug": "age-date-calculator",
+      "name": "年齢・日数計算",
+      "category": "ユーティリティ",
+      "description": "年齢や日数の計算をブラウザ内だけで実行。入力データは外部送信されない。",
+      "path": "tools/age-date-calculator/",
+      "input": ["text/plain"],
+      "output": ["text/plain"],
+      "localOnly": true,
+      "free": true,
+      "paidEdition": "planned",
+      "updated": "2026-12-22"
+    },
+    {
+      "slug": "loan-interest-calculator",
+      "name": "ローン・金利計算",
+      "category": "ビジネス計算",
+      "description": "ローン返済額と金利の計算をブラウザ内だけで実行。入力データは外部送信されない。",
+      "path": "tools/loan-interest-calculator/",
+      "input": ["text/plain"],
+      "output": ["text/plain"],
+      "localOnly": true,
+      "free": true,
+      "paidEdition": "planned",
+      "updated": "2026-12-22"
+    },
+    {
+      "slug": "image-exif-remover",
+      "name": "画像EXIF削除・情報確認",
+      "category": "画像",
+      "description": "画像のEXIF情報確認と削除をブラウザ内だけで実行。画像は外部送信されない。",
+      "path": "tools/image-exif-remover/",
+      "input": ["text/plain"],
+      "output": ["text/plain"],
+      "localOnly": true,
+      "free": true,
+      "paidEdition": "planned",
+      "updated": "2026-12-22"
+    },
+    {
+      "slug": "regex-tester",
+      "name": "正規表現テスター",
+      "category": "開発",
+      "description": "正規表現のテストをブラウザ内だけで実行。入力データは外部送信されない。",
+      "path": "tools/regex-tester/",
+      "input": ["text/plain"],
+      "output": ["text/plain"],
+      "localOnly": true,
+      "free": true,
+      "paidEdition": "planned",
+      "updated": "2026-12-22"
     }
   ]
 }

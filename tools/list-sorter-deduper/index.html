@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'self' 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>リスト並び替え・重複除去｜ブラウザ完結・外部送信なし</title>
+<meta name="description" content="リストの並び替えと重複除去をブラウザ内だけで実行。入力データは外部送信されない。">
+<meta property="og:title" content="リスト並び替え・重複除去｜ブラウザ完結・外部送信なし">
+<meta property="og:type" content="website">
+<meta property="og:description" content="改行リストの並び替え、重複や空行の除去、シャッフル、番号付与をブラウザ内で実行。">
+<meta property="og:url" content="https://idsenee.github.io/hayato-tools/tools/list-sorter-deduper/">
+<link rel="stylesheet" href="../../assets/common.css">
+<script type="application/ld+json">
+{"@context":"https://schema.org","@type":"WebApplication","name":"リスト並び替え・重複除去","applicationCategory":"UtilitiesApplication","operatingSystem":"Any","offers":{"@type":"Offer","price":0,"priceCurrency":"JPY"}}
+</script>
+<style>
+.row {display:flex; flex-wrap:wrap; gap:10px 16px; align-items:center}
+.pair {justify-content:space-between}
+textarea,select {font:inherit; background:var(--bg); color:inherit; border:1px solid var(--line); border-radius:9px; padding:8px}
+textarea {display:block; width:100%; resize:vertical; margin:8px 0 16px}
+.options {margin:14px 0}
+input {accent-color:var(--accent)}
+#status {color:var(--error); margin:8px 0}
+</style>
+</head>
+<body>
+<header><a href="../../">1日1ツール工房</a></header>
+<main>
+<h1>リスト並び替え・重複除去</h1>
+<p>入力データは外部送信されません。処理はすべてあなたのブラウザ内で行われます。</p>
+<section class="card" aria-label="リスト編集">
+<div class="row pair"><label for="source"><strong>入力</strong></label><small id="before"></small></div>
+<textarea id="source" rows="6" spellcheck="false" placeholder="りんご&#10;みかん&#10;りんご"></textarea>
+<div class="row">
+<label>順序 <select id="order">
+<option value="keep">入力順</option><option value="asc">昇順</option>
+<option value="desc">降順</option><option value="shuffle">シャッフル</option>
+</select></label>
+<label>比較 <select id="mode">
+<option value="ja">日本語</option><option value="text">文字列</option><option value="number">数値</option>
+</select></label>
+</div>
+<div class="row options">
+<label><input type="checkbox" id="unique" checked>重複除去</label>
+<label><input type="checkbox" id="sensitive" checked>大文字小文字を区別</label>
+<label><input type="checkbox" id="blank" checked>空行除去</label>
+<label><input type="checkbox" id="numbered">番号付与</label>
+</div>
+<button class="primary" id="run" disabled>実行</button>
+<div id="status" role="status"></div>
+<div class="row pair"><label for="result"><strong>結果</strong></label><small id="after" aria-live="polite"></small></div>
+<textarea id="result" rows="6" readonly></textarea>
+<button id="copy" disabled>結果をコピー</button>
+</section>
+<h2>使い方</h2>
+<ol>
+<li>1行に1件ずつリストを入力します。</li>
+<li>順序と必要な処理を選び、「実行」を押します。</li>
+<li>件数と結果を確認し、「結果をコピー」を押します。</li>
+</ol>
+<h2>よくある質問</h2>
+<dl>
+<dt>重複した行はどれが残りますか？</dt>
+<dd>最初の行が残ります。「大文字小文字を区別」を外すと Apple と apple は同じ扱いです。前後のスペースは区別します。</dd>
+<dt>比較方法の違いは？</dt>
+<dd>昇順・降順で使います。文字列は文字コード順、日本語はブラウザの日本語照合順です。漢字の読みは推定しません。数値では 2 が 10 より小さくなります。</dd>
+<dt>空行も件数に入りますか？</dt>
+<dd>入力件数には末尾の空行も含みます。空行除去を選ぶと、空白だけの行も結果から除きます。</dd>
+</dl>
+<aside><!-- TODO: 有料版で複数リストの一括処理に対応 -->
+<a href="#">有料版（準備中）</a></aside>
+</main>
+<script>
+'use strict';
+const get = id => document.getElementById(id);
+const source = get('source'), result = get('result'), statusBox = get('status');
+
+function transform(lines, options) {
+  const {order, mode, unique, sensitive, blank, numbered} = options;
+  const seen = new Set();
+  const rows = lines.filter(line => {
+    if (blank && !line.trim()) return false;
+    if (!unique) return true;
+    const key = sensitive ? line : line.toLowerCase();
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+  if (order === 'shuffle') {
+    for (let i = rows.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [rows[i], rows[j]] = [rows[j], rows[i]];
+    }
+  } else if (order !== 'keep') {
+    let compare = (a,b) => a < b ? -1 : a > b ? 1 : 0;
+    if (mode === 'ja') compare = new Intl.Collator('ja').compare;
+    if (mode === 'number') {
+      if (rows.some(line => !line.trim() || !Number.isFinite(Number(line)))) {
+        throw new Error('数値で並べるには、空行を除き、各行に半角の数値を入力してください。');
+      }
+      compare = (a,b) => Number(a) - Number(b);
+    }
+    const direction = order === 'asc' ? 1 : -1;
+    rows.sort((a,b) => direction * compare(a,b));
+  }
+  return numbered ? rows.map((line,i) => (i + 1) + '. ' + line) : rows;
+}
+
+function resetResult() {
+  const empty = !source.value.trim();
+  get('before').textContent = (source.value ? source.value.split('\n').length : 0) + '件';
+  get('run').disabled = empty;
+  get('mode').disabled = !['asc','desc'].includes(get('order').value);
+  get('sensitive').disabled = !get('unique').checked;
+  result.value = '';
+  get('after').textContent = '0件';
+  get('copy').disabled = true;
+  statusBox.textContent = '';
+}
+document.querySelector('.card').addEventListener('input', resetResult);
+resetResult();
+
+get('run').onclick = () => {
+  resetResult();
+  try {
+    const rows = transform(source.value.split('\n'), {
+      order:get('order').value, mode:get('mode').value,
+      unique:get('unique').checked, sensitive:get('sensitive').checked,
+      blank:get('blank').checked, numbered:get('numbered').checked
+    });
+    result.value = rows.join('\n');
+    get('after').textContent = rows.length + '件';
+    get('copy').disabled = !result.value;
+  } catch (error) {
+    statusBox.textContent = error.message;
+  }
+};
+get('copy').onclick = async () => {
+  try {
+    await navigator.clipboard.writeText(result.value);
+    statusBox.textContent = 'コピーしました。';
+  } catch {
+    result.select();
+    statusBox.textContent = '自動コピーできませんでした。選択した結果を手動でコピーしてください。';
+  }
+};
+</script>
+</body>
+</html>

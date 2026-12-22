@@ -1,0 +1,172 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>URLエンコード・デコード｜ブラウザ完結・外部送信なし</title>
+<meta name="description" content="URLエンコードとデコードをブラウザ内だけで実行。入力データは外部送信されない。">
+<meta property="og:title" content="URLエンコード・デコード｜ブラウザ完結・外部送信なし">
+<meta property="og:type" content="website">
+<meta property="og:description" content="URLエンコードとデコードをブラウザ内だけで実行。入力データは外部送信されない。">
+<meta property="og:url" content="https://idsenee.github.io/hayato-tools/tools/url-encoder/">
+<link rel="stylesheet" href="../../assets/common.css">
+<script type="application/ld+json">
+{"@context":"https://schema.org","@type":"WebApplication","name":"URLエンコード・デコード","applicationCategory":"UtilitiesApplication","operatingSystem":"Any","offers":{"@type":"Offer","price":0,"priceCurrency":"JPY"}}
+</script>
+<style>
+.row {display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:14px 0}
+textarea {display:block;width:100%;resize:vertical;font:16px/1.5 monospace;padding:9px;
+  background:var(--bg);color:inherit;border:1px solid var(--line);border-radius:9px}
+textarea[readonly] {background:var(--wash)}
+table {width:100%;table-layout:fixed;text-align:left}
+#message {color:var(--accent)}
+#message.error {color:var(--error)}
+</style>
+</head>
+<body>
+<header><a href="../../">1日1ツール工房</a></header>
+<main>
+<h1>URLエンコード・デコード</h1>
+<p>入力データは外部送信されません。処理はすべてあなたのブラウザ内で行われます。</p>
+<div class="card">
+<label>入力
+<textarea id="source" rows="4" spellcheck="false" placeholder="https://example.com/?q=東京&amp;page=1"></textarea>
+</label>
+<div class="row" id="mode">
+<label><input type="radio" name="mode" id="part" checked> 部分（encodeURIComponent）</label>
+<label><input type="radio" name="mode"> URL全体（encodeURI）</label>
+</div>
+<div class="row">
+<button class="primary" id="encode" disabled>エンコード</button>
+<button id="decode" disabled>デコード</button>
+<button id="parse" disabled>パラメータ分解</button>
+</div>
+<section id="editor" hidden>
+<h2>パラメータ編集</h2>
+<table><thead><tr><th>キー</th><th>値</th></tr></thead><tbody id="rows"></tbody></table>
+<div class="row"><button id="build" disabled>再構築</button></div>
+</section>
+<label>結果<textarea id="result" rows="4" readonly spellcheck="false"></textarea></label>
+<div class="row">
+<button id="copy" disabled>結果をコピー</button>
+<span id="message" role="status"></span>
+</div>
+</div>
+<h2>使い方</h2>
+<ol>
+<li>文字列、URL、または「q=東京&amp;page=1」のようなクエリを入力します。</li>
+<li>変換範囲を選んでエンコード・デコードします。パラメータを編集する場合は「パラメータ分解」を押し、表を書き換えて「再構築」を押します。</li>
+<li>結果を確認し、「結果をコピー」を押します。</li>
+</ol>
+<h2>よくある質問</h2>
+<dl>
+<dt>部分とURL全体はどう使い分けますか？</dt>
+<dd>検索語などの値には「部分」を使います。「URL全体」は / や ?、&amp; などの区切り記号を保ちます。</dd>
+<dt>空白と + はどう扱われますか？</dt>
+<dd>通常の変換では空白は %20 です。パラメータ分解では + を空白として読み、再構築では空白を +、文字の + を %2B にします。</dd>
+<dt>デコードできないときは？</dt>
+<dd>% の後に16進数が2桁続くか、UTF-8の文字が途中で切れていないか確認してください。</dd>
+</dl>
+<!-- TODO: 有料版で複数URLの一括変換とCSV出力に対応する。 -->
+<aside><a href="#">有料版（準備中）</a> 複数URLの一括変換とCSV出力を予定しています。</aside>
+</main>
+<script>
+'use strict';
+function convert(text, component, decode) {
+  if (component) return decode ? decodeURIComponent(text) : encodeURIComponent(text);
+  return decode ? decodeURI(text) : encodeURI(text);
+}
+
+function splitQuery(text) {
+  const hash = text.indexOf('#');
+  const body = hash < 0 ? text : text.slice(0, hash);
+  const suffix = text.slice(body.length);
+  const question = body.indexOf('?');
+  const bare = /^[^/?&=]*=/.test(body);
+  if (!bare && question < 0) throw new Error('パラメータ付きのURLか、キー=値を入力してください。');
+  const prefix = bare ? '' : body.slice(0, question + 1);
+  const query = body.slice(prefix.length);
+  // URLSearchParams が不正なエスケープを置換する前に検証する。
+  decodeURIComponent(query);
+  const pairs = [...new URLSearchParams('?' + query)];
+  if (!pairs.length) throw new Error('パラメータがありません。');
+  return {prefix, pairs, suffix};
+}
+
+function rebuild(parts, pairs) {
+  return parts.prefix + new URLSearchParams(pairs).toString() + parts.suffix;
+}
+
+const byId = id => document.getElementById(id);
+const source = byId('source');
+const result = byId('result');
+const rows = byId('rows');
+const message = byId('message');
+let parts;
+
+function output(value = '', error = '') {
+  result.value = value;
+  byId('copy').disabled = !value;
+  message.textContent = error;
+  message.className = error ? 'error' : '';
+}
+
+function reset() {
+  parts = null;
+  rows.replaceChildren();
+  byId('editor').hidden = true;
+  byId('build').disabled = true;
+  for (const id of ['encode', 'decode', 'parse']) byId(id).disabled = !source.value;
+  output();
+}
+
+function run(action) {
+  reset();
+  try {
+    if (action !== 'parse') {
+      output(convert(source.value, byId('part').checked, action === 'decode'));
+      return;
+    }
+    parts = splitQuery(source.value);
+    parts.pairs.forEach((pair, index) => {
+      const row = rows.insertRow();
+      pair.forEach((value, column) => {
+        const field = document.createElement('textarea');
+        field.rows = 2;
+        field.spellcheck = false;
+        field.value = value;
+        field.setAttribute('aria-label', (index + 1) + '行目の' + (column ? '値' : 'キー'));
+        row.insertCell().append(field);
+      });
+    });
+    byId('editor').hidden = false;
+    byId('build').disabled = false;
+  } catch (error) {
+    output('', error instanceof URIError ? '文字列の形式が不正です。% 表記とUTF-8を確認してください。' : error.message);
+  }
+}
+
+source.oninput = reset;
+byId('mode').onchange = reset;
+for (const id of ['encode', 'decode', 'parse']) byId(id).onclick = () => run(id);
+rows.oninput = () => output();
+byId('build').onclick = () => {
+  const pairs = Array.from(rows.rows, row => Array.from(row.cells, cell => cell.firstChild.value));
+  output(rebuild(parts, pairs));
+};
+byId('copy').onclick = async () => {
+  try {
+    await navigator.clipboard.writeText(result.value);
+    message.textContent = 'コピーしました。';
+    message.className = '';
+  } catch {
+    result.select();
+    message.textContent = 'コピーできませんでした。選択した結果を手動でコピーしてください。';
+    message.className = 'error';
+  }
+};
+reset();
+</script>
+</body>
+</html>

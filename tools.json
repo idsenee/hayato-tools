@@ -404,6 +404,58 @@
       "free": true,
       "paidEdition": "planned",
       "updated": "2026-12-22"
+    },
+    {
+      "slug": "url-encoder",
+      "name": "URLエンコード・デコード",
+      "category": "開発",
+      "description": "URLエンコードとデコードをブラウザ内だけで実行。入力データは外部送信されない。",
+      "path": "tools/url-encoder/",
+      "input": ["text/plain"],
+      "output": ["text/plain"],
+      "localOnly": true,
+      "free": true,
+      "paidEdition": "planned",
+      "updated": "2026-12-22"
+    },
+    {
+      "slug": "image-color-picker",
+      "name": "画像カラーピッカー・配色抽出",
+      "category": "画像",
+      "description": "画像からの色抽出をブラウザ内だけで実行。画像は外部送信されない。",
+      "path": "tools/image-color-picker/",
+      "input": ["text/plain"],
+      "output": ["text/plain"],
+      "localOnly": true,
+      "free": true,
+      "paidEdition": "planned",
+      "updated": "2026-12-22"
+    },
+    {
+      "slug": "percentage-calculator",
+      "name": "割合・パーセント計算",
+      "category": "ビジネス計算",
+      "description": "割合や増減率の計算をブラウザ内だけで実行。入力データは外部送信されない。",
+      "path": "tools/percentage-calculator/",
+      "input": ["text/plain"],
+      "output": ["text/plain"],
+      "localOnly": true,
+      "free": true,
+      "paidEdition": "planned",
+      "updated": "2026-12-22"
+    },
+    {
+      "slug": "list-sorter-deduper",
+      "name": "リスト並び替え・重複除去",
+      "category": "執筆",
+      "description": "リストの並び替えと重複除去をブラウザ内だけで実行。入力データは外部送信されない。",
+      "path": "tools/list-sorter-deduper/",
+      "input": ["text/plain"],
+      "output": ["text/plain"],
+      "localOnly": true,
+      "free": true,
+      "paidEdition": "planned",
+      "updated": "2026-12-22"
     }
   ]
 }

@@ -1,0 +1,202 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>画像カラーピッカー・配色抽出｜ブラウザ完結・外部送信なし</title>
+<meta name="description" content="画像からの色抽出をブラウザ内だけで実行。画像は外部送信されない。">
+<meta property="og:title" content="画像カラーピッカー・配色抽出｜ブラウザ完結・外部送信なし">
+<meta property="og:type" content="website">
+<meta property="og:description" content="画像からの色抽出をブラウザ内だけで実行。画像は外部送信されない。">
+<meta property="og:url" content="https://idsenee.github.io/hayato-tools/tools/image-color-picker/">
+<link rel="stylesheet" href="../../assets/common.css">
+<script type="application/ld+json">
+{"@context":"https://schema.org","@type":"WebApplication","name":"画像カラーピッカー・配色抽出","applicationCategory":"UtilitiesApplication","operatingSystem":"Any","offers":{"@type":"Offer","price":0,"priceCurrency":"JPY"}}
+</script>
+<style>
+canvas {display:block;max-width:100%;max-height:55vh;margin:16px auto;cursor:crosshair;outline:1px solid var(--line)}
+[hidden] {display:none}
+#colors {display:grid;grid-template-columns:repeat(auto-fit,minmax(90px,1fr));gap:8px;margin:12px 0}
+#colors button {padding:6px;font:15px monospace}
+#colors span,#chip {display:block;height:54px;border:1px solid var(--line);border-radius:6px;margin-bottom:6px}
+#chip {width:54px;flex:none;margin:0}
+.reading {display:flex;align-items:center;gap:12px;margin:16px 0}
+output {white-space:pre-line;font:15px/1.6 monospace}
+#status {margin-top:10px}
+.error {color:var(--error)}
+</style>
+</head>
+<body>
+<header><a href="../../">1日1ツール工房</a></header>
+<main>
+<h1>画像カラーピッカー・配色抽出</h1>
+<p>画像の好きな場所をクリックして色を調べ、主要色をCSS変数としてコピーできます。</p>
+<div class="card">
+<div class="drop" id="drop">
+<input hidden type="file" id="file" accept="image/png,image/jpeg,image/webp">
+<button class="primary" id="choose">画像を選択</button>
+<small>またはここにドラッグ＆ドロップ<br>PNG・JPEG・WebP（20 MBまで）</small>
+</div>
+<canvas hidden id="preview" aria-label="色を調べたい場所をクリック"></canvas>
+<div class="reading"><div id="chip"></div><output id="value">色が選択されていません</output></div>
+<h2>主要色パレット</h2>
+<div id="colors"></div>
+<button disabled id="copy">配色をコピー（CSS変数）</button>
+<p role="status" id="status"></p>
+</div>
+<p>入力データは外部送信されません。処理はすべてあなたのブラウザ内で行われます。</p>
+<h2>使い方</h2>
+<ol>
+<li>画像を選択するか、枠内にドロップします。</li>
+<li>画像または主要色をクリックしてHEX・RGB・HSLを確認します。</li>
+<li>「配色をコピー」で主要色をまとめてコピーし、CSSに貼り付けます。</li>
+</ol>
+<h2>よくある質問</h2>
+<dl>
+<dt>主要色はどう決まりますか？</dt>
+<dd>画像から画素を間引いて調べ、近い色をグループ化して出現数の多い順に最大5色の平均色を表示します。</dd>
+<dt>透明な部分はどう扱いますか？</dt>
+<dd>完全に透明な画素は除外し、半透明の画素は背景と合成する前の色を表示します。</dd>
+<dt>大きな画像も使えますか？</dt>
+<dd>長辺8,192ピクセル以内、合計1,600万画素以内が対象です。読み込めない場合は縮小してお試しください。</dd>
+</dl>
+<!-- TODO: 有料版では複数画像から共通パレットを抽出できるようにする。 -->
+<aside><a href="#">有料版（準備中）</a> 複数画像からの共通パレット抽出を予定しています。</aside>
+</main>
+<script>
+'use strict';
+function hex(rgb) {
+  return '#' + rgb.map(v => v.toString(16).padStart(2,'0')).join('').toUpperCase();
+}
+function hsl(rgb) {
+  const [r,g,b] = rgb.map(v => v/255);
+  const max = Math.max(r,g,b), min = Math.min(r,g,b);
+  const d = max-min, l = (max+min)/2;
+  const s = d ? d/(1-Math.abs(2*l-1)) : 0;
+  const h = !d ? 0 : max === r ? (g-b)/d : max === g ? (b-r)/d+2 : (r-g)/d+4;
+  return [Math.round(h*60+360)%360, Math.round(s*100), Math.round(l*100)];
+}
+function palette(data) {
+  const groups = new Map();
+  const pixels = data.length/4;
+  const step = Math.max(1,pixels/60000);
+  for (let pos=0; pos<pixels; pos+=step) {
+    const i = Math.floor(pos)*4;
+    if (!data[i+3]) continue;
+    const r=data[i], g=data[i+1], b=data[i+2];
+    const key = (r>>5)*64 + (g>>5)*8 + (b>>5);
+    if (!groups.has(key)) groups.set(key,{count:0,sum:[0,0,0]});
+    const group = groups.get(key);
+    group.count++;
+    group.sum[0]+=r;
+    group.sum[1]+=g;
+    group.sum[2]+=b;
+  }
+  return [...groups.values()].sort((a,b)=>b.count-a.count).slice(0,5)
+    .map(group=>group.sum.map(v=>Math.round(v/group.count)));
+}
+function css(colors) {
+  return ':root {\n'+colors.map((rgb,i)=>'  --color-'+(i+1)+': '+hex(rgb)+';').join('\n')+'\n}';
+}
+function coordinate(offset,size,pixels) {
+  return Math.max(0,Math.min(pixels-1,Math.floor(offset*pixels/size)));
+}
+
+const byId = id=>document.getElementById(id);
+const canvas = byId('preview'), ctx = canvas.getContext('2d',{willReadFrequently:true});
+const file = byId('file'), drop = byId('drop'), copy = byId('copy');
+let generation = 0, colors = [];
+function message(text,error=false) {
+  byId('status').textContent = text;
+  byId('status').classList.toggle('error',error);
+}
+function select(rgb) {
+  const [h,s,l] = hsl(rgb);
+  byId('chip').style.backgroundColor = hex(rgb);
+  byId('value').textContent = hex(rgb)+'\nrgb('+rgb.join(', ')+')\nhsl('+h+', '+s+'%, '+l+'%)';
+  message('');
+}
+function reset() {
+  canvas.hidden = true;
+  canvas.width = 0;
+  colors = [];
+  byId('colors').replaceChildren();
+  byId('chip').style.backgroundColor = '';
+  byId('value').textContent = '色が選択されていません';
+  copy.disabled = true;
+}
+async function loadImage(files) {
+  const token = ++generation;
+  reset();
+  const image = files[0];
+  if (files.length!==1 || !/^image\/(png|jpeg|webp)$/.test(image.type))
+    return message('PNG・JPEG・WebP画像を1枚選んでください。',true);
+  if (image.size>20000000) return message('20 MB以下の画像を選んでください。',true);
+  message('読み込み中…');
+  let bitmap;
+  try {
+    bitmap = await createImageBitmap(image);
+    if (generation!==token) return;
+    const {width,height} = bitmap;
+    if (Math.max(width,height)>8192 || width*height>16000000)
+      return message('画像の寸法が大きすぎます。縮小してお試しください。',true);
+    canvas.width = width;
+    canvas.height = height;
+    ctx.drawImage(bitmap,0,0);
+    colors = palette(ctx.getImageData(0,0,width,height).data);
+    canvas.hidden = false;
+    for (const rgb of colors) {
+      const button = document.createElement('button');
+      const swatch = document.createElement('span');
+      swatch.style.backgroundColor = hex(rgb);
+      button.append(swatch,hex(rgb));
+      button.onclick = ()=>select(rgb);
+      byId('colors').append(button);
+    }
+    copy.disabled = !colors.length;
+    if (colors.length) select(colors[0]);
+    else message('サンプルがすべて透明で主要色を抽出できませんでした。',true);
+  } catch {
+    if (generation!==token) return;
+    reset();
+    message('画像を読み込めません。形式やファイルの破損をご確認ください。',true);
+  } finally {
+    bitmap?.close();
+  }
+}
+byId('choose').onclick = ()=>file.click();
+file.onchange = ()=>{
+  if (file.files.length) loadImage(file.files);
+  file.value = '';
+};
+drop.ondragover = event=>{
+  event.preventDefault();
+  drop.classList.add('active');
+};
+drop.ondragleave = ()=>drop.classList.remove('active');
+drop.ondrop = event=>{
+  event.preventDefault();
+  drop.classList.remove('active');
+  loadImage(event.dataTransfer.files);
+};
+canvas.onclick = event=>{
+  const rect = canvas.getBoundingClientRect();
+  const x = coordinate(event.clientX-rect.left,rect.width,canvas.width);
+  const y = coordinate(event.clientY-rect.top,rect.height,canvas.height);
+  const [r,g,b,a] = ctx.getImageData(x,y,1,1).data;
+  if (!a) return message('透明な画素です。別の場所を選んでください。',true);
+  select([r,g,b]);
+};
+copy.onclick = async ()=>{
+  const token = generation;
+  try {
+    await navigator.clipboard.writeText(css(colors));
+    if (token===generation) message('配色をコピーしました。');
+  } catch {
+    if (token===generation) message('コピーできません。ブラウザのクリップボード権限をご確認ください。',true);
+  }
+};
+</script>
+</body>
+</html>

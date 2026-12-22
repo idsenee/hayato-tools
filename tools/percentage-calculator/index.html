@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>割合・パーセント計算ツール｜ブラウザ完結・外部送信なし</title>
+<meta name="description" content="割合・増減率・割引・税込価格からの税抜逆算をブラウザ内で計算。入力データは外部送信されない。">
+<meta property="og:title" content="割合・パーセント計算ツール｜ブラウザ完結・外部送信なし">
+<meta property="og:type" content="website">
+<meta property="og:description" content="割合・増減率・割引・税込価格からの税抜逆算をブラウザ内で計算。入力データは外部送信されない。">
+<meta property="og:url" content="https://idsenee.github.io/hayato-tools/tools/percentage-calculator/">
+<link rel="stylesheet" href="../../assets/common.css">
+<script type="application/ld+json">
+{"@context":"https://schema.org","@type":"WebApplication","name":"割合・パーセント計算ツール","applicationCategory":"BusinessApplication","operatingSystem":"Any","offers":{"@type":"Offer","price":0,"priceCurrency":"JPY"}}
+</script>
+<style>
+.fields {display:grid;grid-template-columns:1fr 1fr;gap:16px;margin:16px 0}
+label {min-width:0;font-weight:bold}
+input,select {display:block;width:100%;padding:10px;margin-top:4px;background:var(--bg);color:inherit;font:inherit;font-weight:400;border:1px solid var(--line);border-radius:8px}
+#results {font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+#results div {display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px;background:var(--wash);padding:12px;border-radius:8px;margin-top:8px}
+strong {color:var(--accent);font-size:1.15rem}
+#status {color:var(--error)}
+@media(max-width:540px){.fields {grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<header><a href="../../">1日1ツール工房</a></header>
+<main>
+<h1>割合・パーセント計算</h1>
+<p>入力データは外部送信されません。処理はすべてあなたのブラウザ内で行われます。</p>
+<section class="card" aria-label="計算">
+<label>計算の種類
+<select id="mode">
+<option>AのB%はいくつ</option>
+<option>AはBの何%</option>
+<option>増減率（AからBへ）</option>
+<option>割引後価格</option>
+<option>割引率の逆算</option>
+<option>税込価格から税抜価格を逆算</option>
+</select></label>
+<div class="fields">
+<label><span id="first"></span><input id="a" inputmode="decimal" placeholder="例 1000"></label>
+<label><span id="second"></span><input id="b" placeholder="例 5, 10, 20"></label>
+</div>
+<small>Bはカンマ区切りで複数指定できます。桁区切りは使わずに入力してください。</small>
+<p id="status" role="status"></p>
+<button class="primary" id="run" disabled>計算する</button>
+<button id="copy" disabled>結果をコピー</button>
+<div id="results" aria-live="polite"></div>
+</section>
+<h2>使い方</h2>
+<ol>
+<li>計算の種類を選びます。</li>
+<li>AとBに数値を入力します。例えば割引後価格なら、Aに「1000」、Bに「10, 20」と入力します。</li>
+<li>「計算する」を押して結果を比較し、必要に応じてコピーします。</li>
+</ol>
+<h2>よくある質問</h2>
+<dl>
+<dt>増減率の基準はどちらですか？</dt><dd>変更前のAです。100から80への変化は−20%です。</dd>
+<dt>税率はどう入力しますか？</dt><dd>税込価格をAに、税率10%ならBに「10」と入力します。</dd>
+<dt>端数はどう表示されますか？</dt><dd>小数第4位までに丸めます。円未満も表示するため、店舗の端数処理によっては金額に差が出ます。</dd>
+</dl>
+<aside><a href="#">有料版（準備中）</a><!-- TODO: 複数商品の一括計算とCSV出力を追加 --></aside>
+</main>
+<script>
+'use strict';
+const modes = [
+  ['数値','割合（%）','',(a,b)=>a*b/100],
+  ['比較する数値','基準値','%',(a,b)=>a/b*100],
+  ['変更前','変更後','%',(a,b)=>(b-a)/a*100],
+  ['元の価格（円）','割引率（%）','円',(a,b)=>a*(100-b)/100],
+  ['元の価格（円）','割引後価格（円）','%',(a,b)=>(a-b)/a*100],
+  ['税込価格（円）','税率（%）','円',(a,b)=>a*100/(100+b)]
+];
+
+function parseValue(raw) {
+  const value = raw.normalize('NFKC').trim();
+  if (!/^[+-]?(?:\d+\.?\d*|\.\d+)$/.test(value) || Math.abs(Number(value)) > Number.MAX_SAFE_INTEGER)
+    throw Error('入力欄には数値を入力してください。空欄や大きすぎる値は使えません。');
+  return Number(value);
+}
+
+function calculate(index, left, right) {
+  const a = parseValue(left);
+  const [,label,unit,formula] = modes[index];
+  return right.split(/[,，、]/).map(raw => {
+    const b = parseValue(raw);
+    if ((index === 1 && !b) || (index === 2 && !a) || (index === 4 && !a))
+      throw Error('基準となる値に0は使えません。');
+    if (index >= 3 && (a < 0 || b < 0)) throw Error('価格と率には0以上の値を入力してください。');
+    if (index === 3 && b > 100) throw Error('割引率は100%以下にしてください。');
+    if (index === 4 && b > a) throw Error('割引後価格は元の価格以下にしてください。');
+    const value = formula(a,b);
+    if (!Number.isFinite(value)) throw Error('計算範囲を超えました。');
+    return [label + ' ' + b, value.toLocaleString('ja-JP',{maximumFractionDigits:4}) + unit];
+  });
+}
+
+const get = id => document.getElementById(id);
+const mode = get('mode'), left = get('a'), right = get('b');
+const run = get('run'), copy = get('copy'), results = get('results'), message = get('status');
+let clipboardText = '';
+function reset() {
+  results.replaceChildren();
+  message.textContent = clipboardText = '';
+  copy.disabled = true;
+  run.disabled = !left.value.trim() || !right.value.trim();
+}
+function changeMode() {
+  const [a,b] = modes[mode.selectedIndex];
+  get('first').textContent = 'A：' + a;
+  get('second').textContent = 'B：' + b;
+  reset();
+}
+mode.onchange = changeMode;
+left.oninput = right.oninput = reset;
+changeMode();
+run.onclick = () => {
+  reset();
+  try {
+    const rows = calculate(mode.selectedIndex,left.value,right.value);
+    for (const [label,value] of rows) {
+      const row = document.createElement('div');
+      const result = document.createElement('strong');
+      result.textContent = value;
+      row.append(label,result);
+      results.append(row);
+    }
+    clipboardText = [mode.selectedOptions[0].text, get('first').textContent + ' ' + left.value,
+      ...rows.map(row => row.join(' → '))].join('\n');
+    copy.disabled = false;
+  } catch (error) {
+    message.textContent = error.message;
+  }
+};
+copy.onclick = async () => {
+  try {
+    await navigator.clipboard.writeText(clipboardText);
+    message.textContent = 'コピーしました。';
+  } catch {
+    message.textContent = 'コピーできませんでした。結果を選択して手動でコピーしてください。';
+  }
+};
+</script>
+</body>
+</html>

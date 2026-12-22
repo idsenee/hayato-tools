@@ -1,0 +1,202 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'self' 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>ポモドーロ・集中タイマー｜ブラウザ完結・外部送信なし</title>
+<meta name="description" content="ポモドーロタイマーをブラウザ内だけで実行。入力データは外部送信されない。">
+<meta property="og:title" content="ポモドーロ・集中タイマー｜ブラウザ完結・外部送信なし">
+<meta property="og:type" content="website">
+<meta property="og:description" content="ポモドーロタイマーをブラウザ内だけで実行。入力データは外部送信されない。">
+<meta property="og:url" content="https://idsenee.github.io/hayato-tools/tools/pomodoro-timer/">
+<link rel="stylesheet" href="../../assets/common.css">
+<script type="application/ld+json">
+{"@context":"https://schema.org","@type":"WebApplication","name":"ポモドーロ・集中タイマー","applicationCategory":"UtilitiesApplication","operatingSystem":"Any","offers":{"@type":"Offer","price":0,"priceCurrency":"JPY"}}
+</script>
+<style>
+.card {text-align:center}
+.row {display:flex;justify-content:center;gap:10px;flex-wrap:wrap;align-items:center}
+input {display:block;width:7rem;font:inherit;text-align:center;border:1px solid var(--line);
+  background:var(--bg);color:inherit;border-radius:9px;padding:6px}
+#dial {background:var(--wash);padding:18px;margin:18px 0;border-radius:14px;color:var(--accent)}
+#clock {font-size:clamp(3rem,16vw,6rem);line-height:1.25;font-weight:700;font-variant-numeric:tabular-nums}
+#dial[data-rest=true] {background:#d5f6e7;color:#13543e}
+progress {width:85%;accent-color:currentColor}
+#message {color:var(--error)}
+#notify {margin-top:16px;font-size:.9rem}
+</style>
+</head>
+<body>
+<header><a href="../../">1日1ツール工房</a></header>
+<main>
+<h1>ポモドーロ・集中タイマー</h1>
+<p>入力データは外部送信されません。処理はすべてあなたのブラウザ内で行われます。</p>
+<section class="card" aria-label="タイマー">
+<div class="row">
+<label>作業（分）<input id="work" type="number" required min="1" max="99" value="25"></label>
+<label>休憩（分）<input id="rest" type="number" required min="1" max="99" value="5"></label>
+</div>
+<p id="message" role="alert"></p>
+<div id="dial">
+<strong id="phase" role="status"></strong>
+<div id="clock" role="timer"></div>
+<progress id="bar" aria-label="経過時間"></progress>
+<div>完了したサイクル数　<strong id="cycles">0</strong></div>
+</div>
+<div class="row">
+<button class="primary" id="toggle">開始</button>
+<button id="reset">リセット</button>
+</div>
+<button id="notify">通知を許可する</button>
+<p id="sound" role="status"></p>
+<p id="screen"></p>
+</section>
+<h2>使い方</h2>
+<ol>
+<li>作業と休憩の時間をそれぞれ1〜99分で設定します。</li>
+<li>「開始」を押して作業します。「一時停止」で止め、同じボタンで再開できます。</li>
+<li>終了音が鳴ったら「開始」で休憩に入ります。休憩終了で1サイクル完了です。</li>
+</ol>
+<h2>よくある質問</h2>
+<dl>
+<dt>時間を変更するには？</dt><dd>リセットすると作業の最初に戻り、完了数がゼロになって時間を変更できます。</dd>
+<dt>終了通知が届かないときは？</dt><dd>対応ブラウザで通知を許可し、端末の通知設定と音量を確認してください。バックグラウンドでは合図が遅れる場合があります。</dd>
+<dt>画面を閉じても動きますか？</dt><dd>タブを閉じたり再読み込みしたりすると記録は消えます。対応環境では計測中、このタブを表示している間に画面のスリープを防ぎます。</dd>
+</dl>
+<aside><a href="#">有料版（準備中）</a> <!-- TODO: 集中時間の週間レポートを追加 --> 集中時間の週間レポートを予定しています。</aside>
+</main>
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+const fields = [$('work'), $('rest')];
+const title = document.title;
+let phase = 0, cycles = 0, remaining = 0, deadline = 0, interval;
+let paused = false, audio, lock, requestId = 0;
+const duration = () => fields[phase].valueAsNumber * 60000;
+
+async function updateLock() {
+  const id = ++requestId;
+  const previous = lock;
+  lock = null;
+  $('screen').textContent = '';
+  try {
+    if (previous) await previous.release();
+    if (id !== requestId || !deadline || document.hidden || !navigator.wakeLock) return;
+    const acquired = await navigator.wakeLock.request('screen');
+    if (id !== requestId) return await acquired.release();
+    lock = acquired;
+    $('screen').textContent = '画面スリープ防止中';
+    acquired.onrelease = () => {
+      if (lock === acquired) $('screen').textContent = 'スリープ防止が解除されました';
+    };
+  } catch {
+    if (id === requestId) $('screen').textContent = 'スリープ防止を利用できません';
+  }
+}
+
+function soundError() {
+  $('sound').textContent = '終了音を再生できません。';
+}
+function signal() {
+  try {
+    const tone = audio.createOscillator();
+    const gain = audio.createGain();
+    const now = audio.currentTime;
+    tone.frequency.value = 660;
+    gain.gain.setValueAtTime(0.22, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 1);
+    tone.connect(gain).connect(audio.destination);
+    tone.start(now);
+    tone.stop(now + 1);
+  } catch { soundError(); }
+  if (window.Notification && Notification.permission === 'granted') {
+    try { new Notification(phase ? '休憩終了。作業を始めましょう' : '作業終了。休憩しましょう'); }
+    catch { $('notify').textContent = '通知を表示できません'; }
+  }
+}
+function notificationState() {
+  const state = window.Notification?.permission;
+  $('notify').disabled = state !== 'default';
+  $('notify').textContent = ({
+    default:'通知を許可する', granted:'通知は許可済み', denied:'通知はブロック中'
+  })[state] || '通知は非対応です';
+}
+$('notify').onclick = async () => {
+  try {
+    await Notification.requestPermission();
+    notificationState();
+  } catch { $('notify').textContent = '通知の許可を再試行'; }
+};
+
+function render() {
+  const seconds = Math.ceil(remaining / 1000);
+  const time = remaining ? [Math.floor(seconds / 60), seconds % 60]
+    .map(n => String(n).padStart(2, '0')).join(':') : '--:--';
+  const label = phase ? '休憩' : '作業';
+  $('clock').textContent = time;
+  document.title = time + ' ' + label + '｜' + title;
+  $('bar').value = remaining ? 1 - remaining / duration() : 0;
+  $('dial').dataset.rest = String(Boolean(phase));
+  $('cycles').textContent = cycles;
+  const status = label + (deadline ? '中' : paused ? '・一時停止中' : '・開始待ち');
+  if ($('phase').textContent !== status) $('phase').textContent = status;
+  $('toggle').textContent = deadline ? '一時停止' : paused ? '再開' : '開始';
+}
+function stop() {
+  clearInterval(interval);
+  deadline = 0;
+  updateLock();
+}
+function reset() {
+  stop();
+  paused = false;
+  phase = cycles = 0;
+  fields.forEach(field => field.disabled = false);
+  const valid = fields.every(field => field.validity.valid);
+  remaining = valid ? duration() : 0;
+  $('message').textContent = valid ? '' : '両方に1〜99の整数を入力してください。';
+  $('toggle').disabled = $('reset').disabled = !valid;
+  render();
+}
+function tick() {
+  if (!deadline) return;
+  remaining = deadline - Date.now();
+  if (remaining <= 0) {
+    stop();
+    signal();
+    cycles += phase;
+    phase = 1 - phase;
+    remaining = duration();
+  }
+  render();
+}
+$('toggle').onclick = () => {
+  if (deadline) {
+    tick();
+    if (deadline) { stop(); paused = true; }
+  } else {
+    try {
+      audio ??= new AudioContext();
+      audio.resume().catch(soundError);
+    } catch { soundError(); }
+    paused = false;
+    fields.forEach(field => field.disabled = true);
+    deadline = Date.now() + remaining;
+    interval = setInterval(tick, 250);
+    updateLock();
+  }
+  render();
+};
+fields.forEach(field => field.oninput = reset);
+$('reset').onclick = reset;
+document.addEventListener('visibilitychange', () => {
+  tick();
+  updateLock();
+  notificationState();
+});
+notificationState();
+reset();
+</script>
+</body>
+</html>

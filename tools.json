@@ -300,6 +300,58 @@
       "free": true,
       "paidEdition": "planned",
       "updated": "2026-12-22"
+    },
+    {
+      "slug": "csv-editor",
+      "name": "CSVエディタ・整形",
+      "category": "データ変換",
+      "description": "CSVの表形式編集と整形をブラウザ内だけで実行。入力データは外部送信されない。",
+      "path": "tools/csv-editor/",
+      "input": ["text/plain"],
+      "output": ["text/plain"],
+      "localOnly": true,
+      "free": true,
+      "paidEdition": "planned",
+      "updated": "2026-12-22"
+    },
+    {
+      "slug": "image-to-pdf",
+      "name": "画像をPDFに変換",
+      "category": "画像",
+      "description": "画像をPDFへブラウザ内だけで変換。画像は外部送信されない。",
+      "path": "tools/image-to-pdf/",
+      "input": ["text/plain"],
+      "output": ["text/plain"],
+      "localOnly": true,
+      "free": true,
+      "paidEdition": "planned",
+      "updated": "2026-12-22"
+    },
+    {
+      "slug": "text-case-converter",
+      "name": "英字ケース・全角半角変換",
+      "category": "執筆",
+      "description": "英字ケースや全角半角の変換をブラウザ内だけで実行。入力データは外部送信されない。",
+      "path": "tools/text-case-converter/",
+      "input": ["text/plain"],
+      "output": ["text/plain"],
+      "localOnly": true,
+      "free": true,
+      "paidEdition": "planned",
+      "updated": "2026-12-22"
+    },
+    {
+      "slug": "pomodoro-timer",
+      "name": "ポモドーロ・集中タイマー",
+      "category": "ユーティリティ",
+      "description": "ポモドーロタイマーをブラウザ内だけで実行。入力データは外部送信されない。",
+      "path": "tools/pomodoro-timer/",
+      "input": ["text/plain"],
+      "output": ["text/plain"],
+      "localOnly": true,
+      "free": true,
+      "paidEdition": "planned",
+      "updated": "2026-12-22"
     }
   ]
 }

@@ -1,0 +1,223 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>CSVエディタ・整形ツール｜ブラウザ完結・外部送信なし</title>
+<meta name="description" content="CSVの表形式編集と整形をブラウザ内だけで実行。入力データは外部送信されない。">
+<meta property="og:title" content="CSVエディタ・整形ツール｜ブラウザ完結・外部送信なし">
+<meta property="og:type" content="website">
+<meta property="og:description" content="CSVの表形式編集と整形をブラウザ内だけで実行。入力データは外部送信されない。">
+<meta property="og:url" content="https://idsenee.github.io/hayato-tools/tools/csv-editor/">
+<link rel="stylesheet" href="../../assets/common.css">
+<script type="application/ld+json">
+{"@context":"https://schema.org","@type":"WebApplication","name":"CSVエディタ・整形","applicationCategory":"UtilitiesApplication","operatingSystem":"Any","offers":{"@type":"Offer","price":0,"priceCurrency":"JPY"}}
+</script>
+<style>
+.bar{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin:12px 0}
+textarea,select{background:var(--paper);color:inherit;border:1px solid var(--line);font:inherit;padding:6px;border-radius:8px}
+textarea,input{width:100%;display:block}
+#grid{overflow:auto;max-height:55vh}
+table{border-collapse:collapse;width:100%}
+th,td{border:1px solid var(--line);padding:0}
+th{background:var(--wash);white-space:nowrap;padding:4px}
+thead th{position:sticky;top:0}
+td textarea{min-width:9rem;border:0;resize:vertical}
+label{max-width:100%}
+#notice{color:var(--accent)}
+</style>
+</head>
+<body>
+<header><a href="../../">1日1ツール工房</a></header>
+<h1>CSVエディタ・整形</h1>
+<p>入力データは外部送信されません。処理はすべてあなたのブラウザ内で行われます。</p>
+<section class="card">
+<h2>CSVを読み込む</h2>
+<label>ファイル（UTF-8、最大2万セル）<input type="file" id="file" accept=".csv,.tsv,.txt"></label>
+<label>または貼り付け<textarea id="source" rows="4" placeholder="商品,数量&#10;りんご,12&#10;みかん,8"></textarea></label>
+<div class="bar"><label>入力区切り <select id="sep"><option value=",">カンマ</option><option value="&#9;">タブ</option><option value=";">セミコロン</option><option value="|">縦棒</option></select></label>
+<button id="load" class="primary" disabled>表に反映</button></div>
+<small>表に反映すると編集中の表を置き換えます。編集結果は下の表から出力してください。</small>
+</section>
+<section class="card">
+<h2>表を編集 <small id="size"></small></h2>
+<div class="bar"><button id="addRow">行追加</button><button id="addCol">列追加</button>
+<button id="unique">重複行除去</button><button id="compact">空行除去</button></div>
+<div class="bar"><label><input style="display:inline;width:auto" type="checkbox" id="head" checked>先頭行を見出しとして保持</label></div>
+<small>列番号の ↑ ↓ で並べ替え、× で行・列を削除できます。</small>
+<div id="grid"></div>
+<div class="bar"><label>出力区切り <select id="out"></select></label>
+<button id="copy">コピー</button><button id="save" class="primary">CSVダウンロード</button></div>
+<div id="notice" role="status"></div>
+</section>
+<h2>使い方</h2>
+<ol><li>CSVを貼り付けるかファイルを選び、入力区切りを指定して「表に反映」を押します。</li>
+<li>セルを直接編集します。見出しがない場合はチェックを外してから並べ替えや整形を行います。</li>
+<li>出力区切りを選んでコピーまたはダウンロードします。</li></ol>
+<h2>よくある質問</h2>
+<dl><dt>データは保存されますか？</dt><dd>このページに保存機能はありません。閉じる前にダウンロードしてください。</dd>
+<dt>重複行や空行の判定方法は？</dt><dd>全セルが一致する行は最初の1行を残します。空白だけの行も空行として扱います。</dd>
+<dt>表計算ソフトで開くときの注意点は？</dt><dd>出力はBOM付きUTF-8です。数式に見える値もそのまま出力するため、出所が不明なデータは文字列として取り込んでください。</dd></dl>
+<aside><!-- TODO: 有料版で複数CSVの一括整形に対応 -->
+<a href="#">有料版（準備中）</a> 複数CSVの一括整形を予定しています。</aside>
+<script>
+'use strict';
+function parseCSV(text, sep) {
+  const rows = [];
+  let row = [], field = '', quoted = false, closed = false, width = 0;
+  function endField() {
+    row.push(field);
+    field = '';
+    closed = false;
+  }
+  function endRow() {
+    endField();
+    width = Math.max(width, row.length);
+    rows.push(row);
+    row = [];
+    if (width * rows.length > 20000) throw Error('表は2万セル以内にしてください。');
+  }
+  text = text.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n');
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (quoted) {
+      if (ch !== '"') field += ch;
+      else if (text[i+1] === '"') { field += '"'; i++; }
+      else { quoted = false; closed = true; }
+    } else if (ch === sep) endField();
+    else if (ch === '\n') endRow();
+    else if (closed || (ch === '"' && field)) throw Error((rows.length+1)+'行目の引用符と区切りを確認してください。');
+    else if (ch === '"') quoted = true;
+    else field += ch;
+  }
+  if (quoted) throw Error('引用符が閉じていません。');
+  if (text && !text.endsWith('\n')) endRow();
+  for (const r of rows) while (r.length < width) r.push('');
+  return rows;
+}
+function serialize(rows, sep) {
+  return rows.map(row => row.map(v =>
+    v.includes(sep) || /["\r\n]/.test(v) || (row.length === 1 && !v)
+      ? '"' + v.replace(/"/g,'""') + '"' : v
+  ).join(sep)).join('\r\n');
+}
+function transform(rows, keep, action, col, direction) {
+  const data = rows.slice(+keep);
+  if (action === 'sort') data.sort((a,b) => direction * a[col].localeCompare(b[col],'ja',{numeric:true}));
+  const seen = new Set();
+  return rows.slice(0,+keep).concat(data.filter(row => {
+    if (action === 'compact') return row.some(v => v.trim());
+    if (action !== 'unique') return true;
+    const key = JSON.stringify(row);
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  }));
+}
+const el = id => document.getElementById(id);
+const source = el('source'), grid = el('grid'), out = el('out');
+let rows = [];
+const report = message => el('notice').textContent = message;
+out.replaceChildren(...Array.from(el('sep').options, option => option.cloneNode(true)));
+source.oninput = () => el('load').disabled = !source.value.trim();
+el('file').onchange = async event => {
+  const input = event.target, file = input.files[0];
+  if (!file) return;
+  input.value = '';
+  try {
+    source.value = new TextDecoder('utf-8',{fatal:true}).decode(await file.arrayBuffer());
+    source.oninput();
+    report(el('load').disabled ? 'ファイルが空です。' : '区切りを確認して「表に反映」を押してください。');
+  } catch { report('読み込めません。UTF-8のファイルを選んでください。'); }
+};
+el('load').onclick = () => {
+  try {
+    rows = parseCSV(source.value, el('sep').value);
+    render();
+    grid.scrollTo(0,0);
+  } catch (error) { report(error.message); }
+};
+function apply(action, col, direction) {
+  rows = transform(rows, el('head').checked, action, col, direction);
+  render();
+}
+for (const action of ['unique','compact']) el(action).onclick = () => apply(action);
+el('addRow').onclick = () => {
+  rows.push(rows[0].map(() => ''));
+  render();
+  grid.scrollTop = grid.scrollHeight;
+};
+el('addCol').onclick = () => {
+  rows.forEach(row => row.push(''));
+  render();
+  grid.scrollLeft = grid.scrollWidth;
+};
+function control(cell, symbol, label, handler) {
+  const button = document.createElement('button');
+  button.textContent = symbol;
+  button.title = label;
+  button.setAttribute('aria-label',label);
+  button.onclick = handler;
+  cell.append(button);
+}
+function render() {
+  const n = rows.length, m = rows[0]?.length || 0;
+  el('size').textContent = n+'行 × '+m+'列';
+  for (const id of ['addRow','addCol','unique','compact','copy','save']) el(id).disabled = !n;
+  el('addRow').disabled ||= (n+1)*m > 20000;
+  el('addCol').disabled ||= n*(m+1) > 20000;
+  report(n ? '' : '表にデータがありません。');
+  grid.replaceChildren();
+  if (!n) return;
+  const table = document.createElement('table');
+  const topRow = table.createTHead().insertRow();
+  topRow.append(document.createElement('th'));
+  rows[0].forEach((_,j) => {
+    const th = document.createElement('th'), name = (j+1)+'列目';
+    th.append(j+1+' ');
+    control(th,'↑',name+'で昇順',() => apply('sort',j,1));
+    control(th,'↓',name+'で降順',() => apply('sort',j,-1));
+    control(th,'×',name+'を削除',() => {
+      if (m === 1) rows = [];
+      else rows.forEach(row => row.splice(j,1));
+      render();
+    });
+    topRow.append(th);
+  });
+  const body = table.createTBody();
+  rows.forEach((row,i) => {
+    const tr = body.insertRow(), th = document.createElement('th');
+    th.append(i+1+' ');
+    control(th,'×',(i+1)+'行目を削除',() => { rows.splice(i,1); render(); });
+    tr.append(th);
+    row.forEach((v,j) => {
+      const cell = document.createElement('textarea');
+      cell.rows = 1;
+      cell.value = v;
+      cell.setAttribute('aria-label',(i+1)+'行'+(j+1)+'列');
+      cell.oninput = () => { row[j] = cell.value; report(''); };
+      tr.insertCell().append(cell);
+    });
+  });
+  grid.append(table);
+}
+el('copy').onclick = async () => {
+  try {
+    await navigator.clipboard.writeText(serialize(rows,out.value));
+    report('コピーしました。');
+  } catch { report('コピーできません。ブラウザの権限を確認してください。'); }
+};
+el('save').onclick = () => {
+  try {
+    const link = document.createElement('a');
+    link.href = URL.createObjectURL(new Blob(['\uFEFF',serialize(rows,out.value)],{type:'text/csv;charset=utf-8'}));
+    link.download = 'edited.csv';
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 10000);
+  } catch { report('ダウンロードできませんでした。'); }
+};
+render();
+</script>
+</body>
+</html>

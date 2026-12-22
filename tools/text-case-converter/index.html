@@ -1,0 +1,178 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'self' 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>英字ケース・全角半角変換｜ブラウザ完結・外部送信なし</title>
+<meta name="description" content="英字ケースや全角半角の変換をブラウザ内だけで実行。入力データは外部送信されない。">
+<meta property="og:title" content="英字ケース・全角半角変換｜ブラウザ完結・外部送信なし">
+<meta property="og:type" content="website">
+<meta property="og:description" content="英字ケースや全角半角の変換をブラウザ内だけで実行。入力データは外部送信されない。">
+<meta property="og:url" content="https://idsenee.github.io/hayato-tools/tools/text-case-converter/">
+<link rel="stylesheet" href="../../assets/common.css">
+<script type="application/ld+json">
+{"@context":"https://schema.org","@type":"WebApplication","name":"英字ケース・全角半角変換","applicationCategory":"UtilitiesApplication","operatingSystem":"Any","offers":{"@type":"Offer","price":0,"priceCurrency":"JPY"}}
+</script>
+<style>
+textarea {display:block;width:100%;resize:vertical;font:inherit;color:inherit;background:var(--bg);
+  padding:12px;border:1px solid var(--line);border-radius:10px;margin:6px 0 12px}
+textarea[readonly] {background:var(--wash)}
+label,.actions {display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+label {justify-content:space-between;font-weight:bold}
+small {font-weight:400}
+.actions {margin:6px 0 14px}
+#options button {font-size:.93rem;padding:8px 10px}
+button[aria-pressed=true] {background:#474bd8;color:white}
+#status {color:var(--accent)}
+#status.error {color:var(--error)}
+</style>
+</head>
+<body>
+<header><a href="../../">1日1ツール工房</a></header>
+<main>
+<h1>英字ケース・全角半角変換</h1>
+<p>入力データは外部送信されません。処理はすべてあなたのブラウザ内で行われます。</p>
+<section class="card" aria-label="文字変換">
+<label for="source">入力<small id="before">0文字</small></label>
+<textarea id="source" rows="4" spellcheck="false" placeholder="例）Hello World １２３ ｶﾞｲﾄﾞ"></textarea>
+<div id="options"></div>
+<label for="result">変換結果<small id="after">0文字</small></label>
+<textarea id="result" rows="4" readonly></textarea>
+<div class="actions">
+<button class="primary" id="copy" disabled>コピー</button>
+<button id="reuse" disabled>結果を入力に戻す</button>
+</div>
+<p role="status" id="status"></p>
+</section>
+<h2>使い方</h2>
+<ol>
+<li>入力欄に文章や変数名を貼り付けます。</li>
+<li>変換ボタンを選びます。入力を編集すると結果も更新されます。</li>
+<li>結果をコピーします。続けて変換する場合は「結果を入力に戻す」を押します。</li>
+</ol>
+<h2>よくある質問</h2>
+<dl>
+<dt>単語はどこで区切りますか？</dt>
+<dd>Title や camelCase では、空白・ハイフン・アンダースコアと英字の大文字の境目で区切ります。変換は行ごとに行います。</dd>
+<dt>全角・半角変換の対象は？</dt>
+<dd>英数字、ASCII記号、スペース、半角カナに対応するカタカナと句読点です。ひらがなへの変換には半角カナも使えます。</dd>
+<dt>空白や改行はどう整形されますか？</dt>
+<dd>空白整形は各行の前後の空白を取り、連続する空白やタブを半角スペース1個にします。空行削除は空白だけの行も取り除きます。文字数には空白と改行も含みます。</dd>
+</dl>
+<aside><a href="#">有料版（準備中）</a> 複数ファイルの一括変換を予定しています。
+<!-- TODO: 有料版で複数ファイルの一括変換に対応する -->
+</aside>
+</main>
+<script>
+'use strict';
+const full = new Map([[' ','　']]);
+const half = new Map();
+for (let n=33; n<=126; n++) full.set(String.fromCharCode(n),String.fromCharCode(n+0xfee0));
+for (const c of '｡｢｣､･ｦｧｨｩｪｫｬｭｮｯｰｱｲｳｴｵｶｷｸｹｺｻｼｽｾｿﾀﾁﾂﾃﾄﾅﾆﾇﾈﾉﾊﾋﾌﾍﾎﾏﾐﾑﾒﾓﾔﾕﾖﾗﾘﾙﾚﾛﾜﾝ') {
+  full.set(c,c.normalize('NFKC'));
+  for (const mark of 'ﾞﾟ') {
+    const combined = (c+mark).normalize('NFKC');
+    if (combined.length===1) full.set(c+mark,combined);
+  }
+}
+full.set('ﾞ','゛').set('ﾟ','゜');
+for (const [a,b] of full) half.set(b,a);
+function expandKana(s) {
+  return s.replace(/[｡-ﾝ][ﾞﾟ]?|[ﾞﾟ]/g, part =>
+    full.get(part) ?? full.get(part[0])+full.get(part[1]));
+}
+function shift(c,offset) {
+  return String.fromCharCode(c.charCodeAt(0)+offset);
+}
+function words(s,mode) {
+  return s.split(/\r?\n/).map(line => {
+    const parts = line.replace(/([a-z0-9])([A-Z])/g,'$1 $2')
+      .replace(/([A-Z])([A-Z][a-z])/g,'$1 $2')
+      .toLowerCase().split(/[\s_-]+/).filter(Boolean);
+    if (mode==='snake_case') return parts.join('_');
+    if (mode==='kebab-case') return parts.join('-');
+    return parts.map((word,i) => mode==='camelCase' && i===0 ? word :
+      word[0].toUpperCase()+word.slice(1)).join(mode==='Title' ? ' ' : '');
+  }).join('\n');
+}
+const groups = {
+  '英字ケース': {
+    UPPER:s=>s.toUpperCase(), lower:s=>s.toLowerCase(),
+    Title:s=>words(s,'Title'), camelCase:s=>words(s,'camelCase'),
+    snake_case:s=>words(s,'snake_case'), 'kebab-case':s=>words(s,'kebab-case'),
+    PascalCase:s=>words(s,'PascalCase')
+  },
+  '文字種': {
+    '全角へ':s=>expandKana(s).replace(/[ -~]/g,c=>full.get(c)),
+    '半角へ':s=>s.replace(/[ァ-ヺ][\u3099\u309a]/g,p=>p.normalize('NFC')).replace(/./gu,c=>half.get(c)??c),
+    'ひらがなへ':s=>expandKana(s).replace(/[ァ-ヶヽヾ]/g,c=>shift(c,-96)),
+    'カタカナへ':s=>expandKana(s).replace(/[ぁ-ゖゝゞ]/g,c=>shift(c,96))
+  },
+  '整形': {
+    '空白整形':s=>s.split('\n').map(line=>line.trim().replace(/\s+/g,' ')).join('\n'),
+    '空行削除':s=>s.split('\n').filter(line=>line.trim()).join('\n'),
+    '改行をスペースに':s=>s.replace(/\r?\n/g,' ')
+  }
+};
+const byId = id=>document.getElementById(id);
+const source=byId('source'), result=byId('result'), copy=byId('copy'), reuse=byId('reuse');
+const buttons = new Map();
+let selected;
+function message(text,error=false) {
+  byId('status').textContent=text;
+  byId('status').className=error?'error':'';
+}
+function render() {
+  const value=source.value;
+  if (!value) selected=null;
+  for (const button of buttons.keys()) {
+    button.disabled=!value;
+    button.setAttribute('aria-pressed',String(button===selected));
+  }
+  message('');
+  try {
+    result.value=selected ? buttons.get(selected)(value) : '';
+    if (selected && !result.value) message('変換結果は空です。');
+  } catch {
+    result.value='';
+    message('変換できませんでした。入力を短くして再度お試しください。',true);
+  }
+  byId('before').textContent=Array.from(value).length+'文字';
+  byId('after').textContent=Array.from(result.value).length+'文字';
+  copy.disabled=reuse.disabled=!result.value;
+}
+for (const [title,actions] of Object.entries(groups)) {
+  const heading=document.createElement('strong');
+  heading.textContent=title;
+  const row=document.createElement('div');
+  row.className='actions';
+  for (const [label,convert] of Object.entries(actions)) {
+    const button=document.createElement('button');
+    button.textContent=label;
+    buttons.set(button,convert);
+    button.onclick=()=>{ selected=button; render(); };
+    row.append(button);
+  }
+  byId('options').append(heading,row);
+}
+source.oninput=render;
+reuse.onclick=()=>{
+  source.value=result.value;
+  selected=null;
+  render();
+  source.focus();
+};
+copy.onclick=async()=>{
+  try {
+    await navigator.clipboard.writeText(result.value);
+    message('コピーしました。');
+  } catch {
+    result.select();
+    message('コピーできませんでした。選択した結果を手動でコピーしてください。',true);
+  }
+};
+render();
+</script>
+</body>
+</html>
